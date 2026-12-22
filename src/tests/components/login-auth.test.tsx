@@ -50,6 +50,48 @@ describe("LoginPage", () => {
     expect(screen.getByText("오류 · 이름을 입력해 주세요.")).toHaveAttribute("id", "name-error");
   });
 
+  it("explains and checks the minimum password length only for signup", async () => {
+    const user = userEvent.setup();
+    const signUp = vi.fn();
+    const signInWithPassword = vi.fn();
+    useAppState.mockReturnValue({
+      mode: "supabase",
+      listAuthSeasons: vi.fn().mockResolvedValue([{ id: SEASON_ID, name: "3기", isCurrent: true }]),
+      signInWithPassword,
+      signUp,
+    });
+    render(<LoginPage />);
+
+    expect(screen.queryByText(/최소 6자/)).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "JOIN" }));
+    const password = screen.getByLabelText("비밀번호");
+    expect(password).toHaveAccessibleDescription(/최소 6자.*다른 사이트/);
+    expect(password).toHaveAttribute("minlength", "6");
+    await user.type(screen.getByLabelText("이름"), "김유진");
+    await user.type(screen.getByLabelText("이메일"), "new@oa.test");
+    await user.type(password, "short");
+    await user.click(await screen.findByRole("checkbox", { name: /3기/ }));
+    await user.click(screen.getByRole("button", { name: "JOIN →" }));
+
+    expect(signUp).not.toHaveBeenCalled();
+    expect(password).toHaveFocus();
+    expect(password).toHaveAttribute("aria-invalid", "true");
+    expect(password).toHaveAccessibleDescription(/오류 · 비밀번호를 6자 이상 입력해 주세요.*최소 6자/);
+    await user.type(password, "1");
+    expect(password).not.toHaveAttribute("aria-invalid");
+    expect(password).toHaveAccessibleDescription(/^최소 6자/);
+
+    await user.click(screen.getByRole("button", { name: "LOGIN" }));
+    expect(screen.queryByText(/최소 6자/)).not.toBeInTheDocument();
+    expect(screen.getByLabelText("비밀번호")).not.toHaveAttribute("minlength");
+    await user.clear(screen.getByLabelText("이메일"));
+    await user.type(screen.getByLabelText("이메일"), "new@oa.test");
+    await user.clear(screen.getByLabelText("비밀번호"));
+    await user.type(screen.getByLabelText("비밀번호"), "short");
+    await user.click(screen.getByRole("button", { name: "LOGIN →" }));
+    expect(signInWithPassword).toHaveBeenCalledWith({ email: "new@oa.test", password: "short" });
+  });
+
   it("submits all selected seasons and keeps email-confirmation guidance on screen", async () => {
     const user = userEvent.setup();
     const signUp = vi.fn().mockResolvedValue({
@@ -80,6 +122,7 @@ describe("LoginPage", () => {
       seasonIds: [SEASON_ID],
     });
     expect(await screen.findByRole("status")).toHaveTextContent("이메일의 확인 링크");
+    expect(screen.getByRole("status")).toHaveTextContent("이미 가입하셨다면 기존 비밀번호로 로그인");
     expect(push).not.toHaveBeenCalled();
   });
 

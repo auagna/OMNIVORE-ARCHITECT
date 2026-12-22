@@ -10,6 +10,7 @@ type FieldName = "name" | "email" | "password" | "seasons";
 type FieldErrors = Partial<Record<FieldName, string>>;
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const SIGN_UP_PASSWORD_MIN_LENGTH = 6;
 
 function authErrorMessage(reason: unknown, view: AuthView): string {
   const message = reason instanceof Error ? reason.message.toLowerCase() : "";
@@ -136,6 +137,9 @@ function ProductionAuth() {
     if (!email) nextErrors.email = "이메일을 입력해 주세요.";
     else if (!EMAIL_PATTERN.test(email)) nextErrors.email = "올바른 이메일 형식으로 입력해 주세요.";
     if (!password) nextErrors.password = "비밀번호를 입력해 주세요.";
+    else if (view === "SIGN_UP" && Array.from(password).length < SIGN_UP_PASSWORD_MIN_LENGTH) {
+      nextErrors.password = `비밀번호를 ${SIGN_UP_PASSWORD_MIN_LENGTH}자 이상 입력해 주세요.`;
+    }
     if (view === "SIGN_UP" && seasonIds.length === 0) nextErrors.seasons = seasonsError ?? "참여 기수를 하나 이상 선택해 주세요.";
 
     if (Object.keys(nextErrors).length > 0) {
@@ -159,7 +163,7 @@ function ProductionAuth() {
       }
       const result = await signUp({ name, email, password, seasonIds });
       if (result.status === "EMAIL_CONFIRMATION_REQUIRED") {
-        setStatusMessage("가입 신청을 받았습니다. 이메일의 확인 링크를 연 뒤 로그인해 주세요.");
+        setStatusMessage("처음 가입하셨다면 이메일의 확인 링크를 열어 주세요. 이미 가입하셨다면 기존 비밀번호로 로그인해 주세요.");
         form.reset();
         setPending(false);
         return;
@@ -175,6 +179,7 @@ function ProductionAuth() {
 
   const inputClass = "min-h-14 w-full border border-[var(--oa-line)] bg-[var(--oa-surface)] px-4 text-base placeholder:text-[var(--oa-muted)]";
   const errorClass = "mt-2 text-sm leading-relaxed";
+  const passwordHint = view === "SIGN_UP" ? "password-help" : "required-note";
 
   return (
     <main className="mx-auto grid min-h-screen w-full max-w-[760px] content-center px-5 py-12 sm:py-16">
@@ -201,7 +206,24 @@ function ProductionAuth() {
         </div>
         <div>
           <label className="mb-2 block text-sm font-bold" htmlFor="auth-password">비밀번호</label>
-          <input ref={passwordRef} className={inputClass} id="auth-password" name="password" type="password" autoComplete={view === "LOGIN" ? "current-password" : "new-password"} required aria-invalid={errors.password ? true : undefined} aria-describedby={errors.password ? "password-error" : "required-note"} onChange={() => clearError("password")} />
+          {view === "SIGN_UP" ? (
+            <p id="password-help" className="mb-3 mt-0 break-keep text-sm leading-relaxed text-[var(--oa-secondary)]">
+              최소 {SIGN_UP_PASSWORD_MIN_LENGTH}자입니다. 다른 사이트에서 쓰지 않는 긴 비밀번호를 권장합니다.
+            </p>
+          ) : null}
+          <input
+            ref={passwordRef}
+            className={inputClass}
+            id="auth-password"
+            name="password"
+            type="password"
+            autoComplete={view === "LOGIN" ? "current-password" : "new-password"}
+            minLength={view === "SIGN_UP" ? SIGN_UP_PASSWORD_MIN_LENGTH : undefined}
+            required
+            aria-invalid={errors.password ? true : undefined}
+            aria-describedby={errors.password ? `password-error ${passwordHint}` : passwordHint}
+            onChange={() => clearError("password")}
+          />
           {errors.password ? <p className={errorClass} id="password-error">오류 · {errors.password}</p> : null}
         </div>
         {view === "SIGN_UP" ? (

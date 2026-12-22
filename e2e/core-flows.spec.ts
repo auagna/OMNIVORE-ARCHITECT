@@ -192,6 +192,8 @@ test.describe("Phase 1–3 critical journeys", () => {
           next: readSize(".oa-home-next .oa-item-title"),
           open: readSize(".oa-home-open .oa-item-title"),
           record: readSize(".oa-home-records h3"),
+          gutter: parseFloat(getComputedStyle(home).paddingInlineStart),
+          rowPadding: parseFloat(getComputedStyle(home.querySelector(".oa-home-open .oa-editorial-link")!).paddingBlockStart),
           width: document.documentElement.scrollWidth,
         };
       });
@@ -199,6 +201,13 @@ test.describe("Phase 1–3 critical journeys", () => {
       expect(typeSizes.open).toBe(typeSizes.record);
       expect(typeSizes.next).toBeGreaterThan(typeSizes.open);
       expect(typeSizes.mark).toBeGreaterThan(typeSizes.next);
+      if (width <= 430) {
+        expect(typeSizes.open).toBe(17);
+        expect(typeSizes.next).toBe(20);
+        expect(typeSizes.mark).toBeLessThanOrEqual(33);
+        expect(typeSizes.gutter).toBeGreaterThanOrEqual(20);
+        expect(typeSizes.rowPadding).toBeGreaterThanOrEqual(20);
+      }
       sizesAtWidth.set(width, { mark: typeSizes.mark, next: typeSizes.next });
     }
     const compact = sizesAtWidth.get(759);

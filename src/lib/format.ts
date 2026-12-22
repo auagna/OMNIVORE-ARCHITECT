@@ -2,9 +2,10 @@ import type { Program } from "@/types";
 
 const TIME_ZONE = "Asia/Seoul";
 
-export function formatProgramKind(program: Program): string {
+export function formatProgramKind(program: Program, variant: "full" | "short" = "full"): string {
   if (program.type !== "GATHERING") return program.type;
-  return `GATHERING / ${program.detail.category.replaceAll("_", " ")}`;
+  const category = program.detail.category.replaceAll("_", " ");
+  return variant === "short" ? category : `GATHERING / ${category}`;
 }
 
 export function formatShortDate(value: string): string {

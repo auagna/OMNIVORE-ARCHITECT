@@ -16,11 +16,6 @@ export interface ProgramListItemProps {
   actionLabel?: string;
 }
 
-function typeLabel(type: string, category?: string | null) {
-  const typeText = type.replaceAll("_", " ");
-  return category ? typeText + " / " + category.replaceAll("_", " ") : typeText;
-}
-
 export function ProgramListItem({
   href,
   title,
@@ -44,7 +39,7 @@ export function ProgramListItem({
         href={href}
       >
         <div className="flex items-start justify-between gap-5 md:block">
-          <p className="m-0 text-[length:var(--oa-type-meta)] font-bold tracking-[var(--oa-tracking-label)]">{typeLabel(type, category)}</p>
+          <p className="m-0 text-[length:var(--oa-type-meta)] font-bold tracking-[var(--oa-tracking-label)]">{(category || type).replaceAll("_", " ")}</p>
           <p className="m-0 font-mono text-[length:var(--oa-type-meta)] tracking-[var(--oa-tracking-meta)] text-[var(--oa-secondary)] md:mt-3">
             {code}
           </p>
@@ -57,7 +52,7 @@ export function ProgramListItem({
           <div className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-2 text-[length:var(--oa-type-meta)] tracking-[var(--oa-tracking-meta)] text-[var(--oa-secondary)] tabular-nums">
             {timeLabel ? <span>{timeLabel}</span> : null}
             {location ? <span>{location}</span> : null}
-            {status ? <ProgramStatus status={status} /> : null}
+            {status && status !== "RECRUITING" && status !== "OPEN" ? <ProgramStatus status={status} /> : null}
           </div>
         </div>
 

@@ -21,13 +21,14 @@ export function ProgramEditorialLink({
     <article className="oa-editorial-item">
       <Link className="oa-editorial-link" href={`/program/${program.id}`}>
         <div className="oa-item-main">
-          <p className="oa-overline">
-            {formatProgramKind(program)} <span className="oa-muted">/ {displayStatus.replaceAll("_", " ")}</span>
-          </p>
+          <p className="oa-overline">{formatProgramKind(program, "short")}</p>
           <Heading className="oa-item-title">{program.title}</Heading>
           <p className="oa-meta oa-item-logistics">
             <time dateTime={program.startAt}>{formatTime(program.startAt)}</time>
             <span>{program.location}</span>
+            {displayStatus !== "RECRUITING" && displayStatus !== "OPEN" ? (
+              <span>{displayStatus.replaceAll("_", " ")}</span>
+            ) : null}
           </p>
         </div>
         <div className="oa-item-side">

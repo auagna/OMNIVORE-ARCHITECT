@@ -30,6 +30,9 @@
   --oa-type-display: clamp(2.85rem, 11vw, 5.5rem);
   --oa-type-display-detail: clamp(2.7rem, 10.5vw, 6.5rem);
   --oa-type-title: clamp(1.65rem, 6.5vw, 3.4rem);
+  --oa-type-subtitle: 1.25rem;
+  --oa-type-body: 1rem;
+  --oa-type-caption: .875rem;
   --oa-type-section: .8125rem;
   --oa-type-label: .75rem;
   --oa-type-meta: .75rem;
@@ -58,7 +61,6 @@
 *, *::before, *::after { box-sizing: border-box; }
 
 html {
-  min-width: 320px;
   background: var(--oa-paper);
   color: var(--oa-ink);
   font-family: var(--oa-font-sans);
@@ -263,6 +265,79 @@ a, button, summary, select {
 }
 .oa-mobile-header .oa-header-notifications { width: 44px; height: 44px; }
 .oa-header-notifications[aria-current="page"] { border-color: var(--oa-ink); box-shadow: inset 0 -2px currentColor; }
+
+@media (max-width: 759px) {
+  :root {
+    --oa-page-gutter: clamp(20px, 6.4vw, 24px);
+    --oa-type-display: 1.75rem;
+    --oa-type-display-detail: 1.5rem;
+    --oa-type-title: 1.0625rem;
+    --oa-leading-display: 1.15;
+    --oa-leading-display-detail: 1.32;
+    --oa-leading-title: 1.4;
+    --oa-tracking-display: -.03em;
+    --oa-tracking-title: -.014em;
+    --oa-tracking-label: .045em;
+    --oa-tracking-meta: .01em;
+    --oa-nav-height: max(70px, 3rem + 22px);
+    --oa-mobile-brand: clamp(1.75rem, 8vw, 2rem);
+  }
+  .oa-mobile-header { padding-inline: calc(var(--oa-page-gutter) - 5px); }
+  .oa-mobile-header__my .oa-profile-avatar { width: 34px; }
+  .oa-mobile-header__actions { gap: 4px; }
+  .oa-mobile-header__propose,
+  .oa-mobile-header .oa-header-notifications {
+    border: 0;
+    background: transparent;
+    color: var(--oa-ink);
+  }
+  .oa-mobile-header__propose[aria-current="page"] { box-shadow: inset 0 -2px currentColor; }
+  .oa-mobile-header__propose span { font-size: 1.5rem; }
+
+  /* Keep the space between the floating tabs and the home indicator opaque. */
+  .oa-mobile-dock {
+    inset-inline: 0;
+    bottom: 0;
+    max-width: none;
+    padding: 8px max(16px, env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+    background: var(--oa-paper);
+  }
+  .oa-mobile-navigation {
+    max-width: 412px;
+    margin-inline: auto;
+    border: 0;
+  }
+  .oa-mobile-navigation__link {
+    position: relative;
+    min-height: 52px;
+    font-weight: 500;
+    gap: 3px;
+  }
+  .oa-mobile-navigation__link[aria-current="page"] {
+    background: transparent;
+    box-shadow: none;
+    font-weight: 700;
+  }
+  .oa-mobile-navigation__link[aria-current="page"]::before {
+    content: "";
+    position: absolute;
+    inset-block-start: 0;
+    width: 24px;
+    border-block-start: 2px solid currentColor;
+  }
+  .oa-mobile-navigation__link svg { width: 19px; height: 19px; stroke-width: 1.5; }
+  .oa-mobile-navigation__link[aria-current="page"] svg { stroke-width: 2; }
+  .oa-auth-heading {
+    font-size: var(--oa-mobile-brand);
+    line-height: 1;
+    letter-spacing: -.04em;
+  }
+  .oa-shell-content #locked-state-title {
+    font-size: var(--oa-type-subtitle);
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+  }
+}
 
 .oa-shell-content :where(a, button, input, select, textarea, summary) {
   scroll-margin-block: calc(var(--oa-header-height) + 12px) calc(var(--oa-nav-height) + env(safe-area-inset-bottom) + 16px);

@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -66,7 +66,7 @@ describe("ChangePassword", () => {
     const form = await openForm();
     form.fill();
     await form.user.click(form.save);
-    expect(form.current).toHaveFocus();
+    await waitFor(() => expect(form.current).toHaveFocus());
     expect(form.current).toHaveAccessibleDescription(/현재 비밀번호가 맞지 않습니다/);
     await form.user.clear(form.current);
     expect(form.current).not.toHaveAttribute("aria-invalid");

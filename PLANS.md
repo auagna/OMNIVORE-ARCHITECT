@@ -11,6 +11,68 @@ Use this file for multi-stage work that cannot be completed and verified in one 
 - `Verified` — acceptance evidence is recorded.
 - `Superseded` — replaced by a linked decision or plan.
 
+## Mobile reading hierarchy — Verified locally
+
+Check Home → Explore → Detail and the shared layout on Calendar, MY, proposal,
+login, and operator pages. Keep OA dark and editorial. Show short categories in
+the list, full context on detail, and exceptional states alongside logistics.
+Reserve space around navigation, preserve readable form controls, and reflow
+long titles. Verify narrow screens, desktop continuity, keyboard, tests and
+build. No changes to data, permissions, or production configuration.
+
+### Scope and Coverage
+
+Full pass centered on member Home → Explore → Detail. Sampled the shared
+layout on adjacent pages, not all workflows. Next 16, React 19, Tailwind 4
+and OA CSS tokens. Project reference: AGENTS.md. Adapted Apple HIG
+[layout](https://developer.apple.com/design/human-interface-guidelines/layout)
+and [type hierarchy](https://developer.apple.com/design/human-interface-guidelines/typography)
+to the dark editorial theme; CSS sizes are project choices.
+
+| Domain | Evidence inspected | Result |
+| --- | --- | --- |
+| Accessibility | Keyboard TALK, locked state, focus, zoom controls, narrow reflow | 1 resolved |
+| Layout | Shared rows, safe area, month and proposal controls, admin lists | 2 resolved |
+| Writing | List, category, status, detail, empty, loading and error labels | 1 resolved |
+| Typography | Computed headings, long Korean titles, form fields | 1 resolved |
+| Colors | Rendered secondary labels, dates, join and navigation | Clear on sampled pairs |
+| UI | Header controls, selected tab, navigation states, reduced-motion CSS | 1 resolved |
+
+### Findings
+
+| # | Severity | Domain | Location | Before | After | Why |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | HIGH | Accessibility | src/app/globals.css:63 | 320px minimum on 305px usable width | No document minimum | Prevent horizontal scrolling |
+| 2 | MEDIUM | Layout | src/app/globals.css:298 | Text showed beneath floating dock | Solid safe-area backing | Keep content out of the system gesture area |
+| 3 | MEDIUM | Typography | src/app/(member)/member.css:130 and src/app/globals.css:272 | 390px headings around 25/20px, larger MY and detail | 20/17px, detail 24px, system 28px | Avoid competing headings |
+| 4 | MEDIUM | Layout | src/app/(member)/member.css:131 | 14px rows and 28px group gaps | 20px rows and 44px gaps | Distinguish groups from individual events |
+| 5 | MEDIUM | Writing | src/features/programs/views/program-editorial-link.tsx:24 | Three-part overline | Category only, exceptions near location, full detail retained | Shorten scanning path |
+| 6 | LOW | UI | src/app/globals.css:286 | Boxes around adjacent header icons | Keep touch targets, lighten icon treatment | Emphasize program content |
+
+### Considered but Rejected
+
+| Location | Candidate | Rejected because |
+| --- | --- | --- |
+| Member forms | Scale all text down | Keep controls at 16px or larger and support text resizing |
+| Program rows | Remove all statuses | A cancelled or full event still needs visible context |
+| Shared navigation | Replace the OA design with generic rounded cards | Preserve the existing identity and three-tab navigation |
+
+### Verification
+
+- npm run lint, npm run typecheck, npm run build, npm test -- --maxWorkers=3: passed.
+  First run had an asynchronous focus assertion failure. It passed in isolation;
+  waited for the effect in the test and reran all 348 tests successfully.
+- Mock Home, Explore → exhibition → TALK, Calendar, MY, profile, login,
+  admin overview and member list: no document overflow at 320/375/390/430/1280.
+  At phone widths: create → workshop → schedule gave aligned times, 16px inputs.
+  Sampled dark text contrast ratios: 7.3:1 through 15.4:1.
+- Not verified: physical iOS Safari and its changing toolbar, 200% text scaling,
+  assistive technologies, the full Playwright suite, or deployed pages.
+
+### Verdict
+
+Approve — local mobile layout scope only.
+
 ## Admin member roles — Verified locally and database applied
 
 Keep PENDING approval separate. Add confirmed MEMBER ↔ ADMIN changes to

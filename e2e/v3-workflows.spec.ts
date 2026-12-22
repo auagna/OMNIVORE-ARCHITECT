@@ -142,17 +142,22 @@ test.describe("v3 approval, calendar, export, and content workflows", () => {
       return state.programs?.find((program) => program.id === targetProgramId)?.status ?? null;
     }, proposalId);
     expect(storedProgramStatus).toBe("OPEN");
+    await expect(page.getByText("GATHERING / WORKSHOP", { exact: true })).toBeVisible();
     await expect(page.getByText(/^RECRUITING$/i).first()).toBeVisible();
 
     await page.goto("/");
     const homeProgram = page.getByRole("article").filter({ hasText: revisedTitle });
-    await expect(homeProgram).toContainText("GATHERING / WORKSHOP");
-    await expect(homeProgram).toContainText("18:30 · 청계천 세운광장");
+    await expect(homeProgram.getByText("WORKSHOP", { exact: true })).toBeVisible();
+    await expect(homeProgram).not.toContainText("RECRUITING");
+    await expect(homeProgram.getByText("18:30")).toBeVisible();
+    await expect(homeProgram.getByText("청계천 세운광장")).toBeVisible();
 
     await page.goto("/calendar?month=2026-09&scope=all&date=2026-09-05");
     const calendarProgram = page.getByRole("article").filter({ hasText: revisedTitle });
-    await expect(calendarProgram).toContainText("GATHERING / WORKSHOP");
-    await expect(calendarProgram).toContainText("18:30 · 청계천 세운광장");
+    await expect(calendarProgram.getByText("WORKSHOP", { exact: true })).toBeVisible();
+    await expect(calendarProgram).not.toContainText("RECRUITING");
+    await expect(calendarProgram.getByText("18:30")).toBeVisible();
+    await expect(calendarProgram.getByText("청계천 세운광장")).toBeVisible();
 
     await page.goto(`/program/${proposalId}`);
     await expect(page.getByRole("heading", { name: revisedTitle })).toBeVisible();

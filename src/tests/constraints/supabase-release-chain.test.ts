@@ -23,6 +23,7 @@ const expectedMigrations = [
   "20260831040000_reaction_security_hardening.sql",
   "20260831050000_member_profiles.sql",
   "20260831060000_personal_program_reviews.sql",
+  "20261222120000_admin_member_roles.sql",
 ] as const;
 
 const legacyCopies = [

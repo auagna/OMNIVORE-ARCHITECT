@@ -90,7 +90,7 @@ const material: RecordMaterialRow = {
   created_at: createdAt,
 };
 
-function createAdminClient(options: { isAdmin?: boolean } = {}) {
+function createAdminClient(options: { isAdmin?: boolean; roleError?: string } = {}) {
   const rows: Record<string, readonly unknown[]> = {
     programs: [draftProgram],
     gathering_details: [],
@@ -129,7 +129,7 @@ function createAdminClient(options: { isAdmin?: boolean } = {}) {
   });
 
   const rpc = vi.fn(
-    async (name: string): Promise<{ data: unknown; error: null }> => {
+    async (name: string): Promise<{ data: unknown; error: { code: string; message: string } | null }> => {
       if (name === "is_oa_admin") {
         return { data: options.isAdmin ?? true, error: null };
       }
@@ -140,6 +140,12 @@ function createAdminClient(options: { isAdmin?: boolean } = {}) {
         return {
           data: [{ ...pendingMember, status: "MEMBER" }],
           error: null,
+        };
+      }
+      if (name === "set_member_role") {
+        return {
+          data: null,
+          error: options.roleError ? { code: "23514", message: options.roleError } : null,
         };
       }
       throw new Error(`Unexpected RPC: ${name}`);
@@ -217,6 +223,39 @@ describe("Supabase Admin repository", () => {
       "approve_pending_member",
     ]);
   });
+
+  it("sends no actor ID in a role change and refreshes the list on success", async () => {
+    const mock = createAdminClient();
+    const repo = new SupabaseOARepository(mock.client);
+    await repo.setMemberRole(memberId, "ADMIN", hostId);
+    expect(mock.rpc).toHaveBeenLastCalledWith("set_member_role", {
+      p_user_id: memberId, p_role: "ADMIN",
+    });
+    expect(mock.from).not.toHaveBeenCalled();
+    expect(repo.getSnapshot().revision).toBe(1);
+  });
+
+  it("refuses a non-admin, a changed session, or self-demotion", async () => {
+    for (const [isAdmin, target, viewer] of [
+      [false, memberId, hostId], [true, hostId, hostId], [true, memberId, "previous-user"],
+    ] as const) {
+      const mock = createAdminClient({ isAdmin });
+      const repo = new SupabaseOARepository(mock.client);
+      await expect(repo.setMemberRole(target, "MEMBER", viewer))
+        .rejects.toMatchObject({ code: "FORBIDDEN" });
+      expect(mock.rpc.mock.calls.map(([name]) => name)).toEqual(["is_oa_admin"]);
+    }
+  });
+
+  it.each(["VERIFIED_MEMBER_REQUIRED", "MEMBERSHIP_REQUIRED"])(
+    "does not announce a role change after %s", async (roleError) => {
+      const mock = createAdminClient({ roleError });
+      const repo = new SupabaseOARepository(mock.client);
+      await expect(repo.setMemberRole(memberId, "ADMIN", hostId))
+        .rejects.toMatchObject({ code: "VALIDATION" });
+      expect(repo.getSnapshot().revision).toBe(0);
+    },
+  );
 
   it("fails closed before an Admin data operation when the role check is false", async () => {
     const mock = createAdminClient({ isAdmin: false });

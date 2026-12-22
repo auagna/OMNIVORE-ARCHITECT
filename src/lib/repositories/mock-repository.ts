@@ -2218,6 +2218,28 @@ export class BrowserMockRepository implements OARepository {
     });
   }
 
+  async setMemberRole(userId: string, role: "MEMBER" | "ADMIN", viewerId: string): Promise<void> {
+    requireAdmin(this.state, viewerId);
+    if (userId === viewerId) {
+      throw new RepositoryError("FORBIDDEN", "본인 권한은 변경할 수 없습니다.");
+    }
+    const index = this.state.users.findIndex((user) => user.id === userId);
+    const target = this.state.users[index];
+    if (!target) throw new RepositoryError("NOT_FOUND", "회원을 찾을 수 없습니다.");
+    if (
+      !(role === "ADMIN" && target.status === "MEMBER") &&
+      !(role === "MEMBER" && target.status === "ADMIN")
+    ) {
+      throw new RepositoryError("INVALID_TRANSITION", "현재 권한을 다시 확인해 주세요.");
+    }
+    if (role === "ADMIN" && !this.state.participatingSeasonsByUserId[userId]?.length) {
+      throw new RepositoryError("VALIDATION", "참여 기수가 등록된 멤버만 운영진이 될 수 있습니다.");
+    }
+    const next = clone(this.state);
+    next.users[index].status = role;
+    this.commit(next);
+  }
+
   async listAdminRecords(viewerId: string): Promise<ProgramRecord[]> {
     requireAdmin(this.state, viewerId);
     return clone(

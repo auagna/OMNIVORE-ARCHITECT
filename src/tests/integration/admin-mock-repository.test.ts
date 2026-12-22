@@ -140,6 +140,33 @@ describe("BrowserMockRepository Admin operations", () => {
     ).rejects.toMatchObject({ code: "NOT_FOUND" });
   });
 
+  it("grants and revokes operator access without changing the member profile", async () => {
+    const repo = repository();
+    const id = MOCK_CURRENT_USER_ID;
+    const before = await repo.getUserById(id);
+    await repo.setMemberRole(id, "ADMIN", "user-admin");
+    expect(await repo.getUserById(id)).toEqual({ ...before, status: "ADMIN" });
+    await expect(repo.listAdminMemberRegistrations(id)).resolves.toBeDefined();
+    await expect(repo.setMemberRole(id, "ADMIN", "user-admin")).rejects.toMatchObject({
+      code: "INVALID_TRANSITION",
+    });
+    await repo.setMemberRole(id, "MEMBER", "user-admin");
+    expect(await repo.getUserById(id)).toEqual(before);
+    await expect(repo.listAdminMemberRegistrations(id)).rejects.toMatchObject({ code: "FORBIDDEN" });
+  });
+
+  it("blocks self changes, unapproved targets, and non-admins", async () => {
+    const repo = repository();
+    await expect(repo.setMemberRole("user-admin", "MEMBER", "user-admin"))
+      .rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(repo.setMemberRole(MOCK_PENDING_USER_ID, "ADMIN", "user-admin"))
+      .rejects.toMatchObject({ code: "INVALID_TRANSITION" });
+    await expect(repo.setMemberRole("user-admin", "MEMBER", MOCK_CURRENT_USER_ID))
+      .rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(repo.setMemberRole("missing", "ADMIN", "user-admin"))
+      .rejects.toMatchObject({ code: "NOT_FOUND" });
+  });
+
   it("returns Admin records without exposing them to a normal Member", async () => {
     const repo = repository();
 

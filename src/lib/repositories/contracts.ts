@@ -298,6 +298,11 @@ export interface AdminRepository {
     adminId: string,
     now?: ISODateTime,
   ): Promise<AdminMemberRegistration>;
+  setMemberRole(
+    userId: string,
+    role: "MEMBER" | "ADMIN",
+    viewerId: string,
+  ): Promise<void>;
   listAdminRecords(viewerId: string): Promise<ProgramRecord[]>;
 }
 

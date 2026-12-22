@@ -11,6 +11,22 @@ Use this file for multi-stage work that cannot be completed and verified in one 
 - `Verified` — acceptance evidence is recorded.
 - `Superseded` — replaced by a linked decision or plan.
 
+## Admin member roles — Verified locally and database applied
+
+Keep PENDING approval separate. Add confirmed MEMBER ↔ ADMIN changes to
+the existing member list with a session-authorized RPC. No client status
+writes, self changes, or implicit membership and profile edits. Lock both
+users before deciding so concurrent demotions cannot remove the last admin.
+Verify mock transitions, dialog behavior, adapter, migration ordering, and
+live permissions before releasing the UI. Rollback: revert the UI first,
+then drop the new RPC; retained assignments require a separate decision.
+
+Evidence: 343 Vitest checks, lint, typecheck, and production build passed.
+Local browser: granted and revoked a mock operator role and verified the
+current account has no edit action. Production catalog: function present,
+anonymous execution denied, direct status updates unavailable to clients.
+No live account was promoted or demoted as a test.
+
 ## MY account access and password recovery — Verified locally
 
 Scope and coverage: focused review of MY header, shared sign-out and LOGIN recovery. Next 16, React 19, Tailwind 4, existing OA tokens and project AGENTS.md. No changes to roles, RLS or regular MY password verification.

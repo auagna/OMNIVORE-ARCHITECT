@@ -658,6 +658,17 @@ function normalizeFailureMessage(error: SupabaseFailure): string {
 
 function throwRepositoryFailure(operation: string, error: SupabaseFailure): never {
   const message = normalizeFailureMessage(error);
+  if (operation === "set_member_role") {
+    if (message.includes("SELF_ROLE_CHANGE")) {
+      throw new RepositoryError("FORBIDDEN", "본인 권한은 변경할 수 없습니다.");
+    }
+    if (message.includes("VERIFIED_MEMBER_REQUIRED")) {
+      throw new RepositoryError("VALIDATION", "회원 이메일과 계정의 인증 상태를 확인해 주세요.");
+    }
+    if (message.includes("MEMBERSHIP_REQUIRED")) {
+      throw new RepositoryError("VALIDATION", "참여 기수가 등록된 멤버만 운영진이 될 수 있습니다.");
+    }
+  }
   if (error.code === "42501" && error.message.trim().toLowerCase() === "verified workspace account required") {
     throw new RepositoryError("UNAUTHORIZED", "이메일 확인을 마친 계정으로 로그인해 주세요.");
   }
@@ -1629,6 +1640,19 @@ export class SupabaseOARepository implements OARepository {
     }
     this.invalidate();
     return mapAdminMemberRegistrationRow(row);
+  }
+
+  async setMemberRole(userId: string, role: "MEMBER" | "ADMIN", viewerId: string): Promise<void> {
+    const actorId = await this.assertAdmin();
+    if (actorId !== viewerId || actorId === userId) {
+      throw new RepositoryError("FORBIDDEN", "로그인 계정과 변경할 회원을 확인해 주세요.");
+    }
+    const { error } = await this.client.rpc("set_member_role", {
+      p_user_id: userId,
+      p_role: role,
+    });
+    if (error) throwRepositoryFailure("set_member_role", error);
+    this.invalidate();
   }
 
   async listAdminRecords(viewerId: string): Promise<ProgramRecord[]> {

@@ -475,6 +475,10 @@ export interface Database {
         Args: { p_user_id: string };
         Returns: AdminMemberRegistrationRow[];
       };
+      set_member_role: {
+        Args: { p_user_id: string; p_role: UserStatus };
+        Returns: undefined;
+      };
       update_own_profile: {
         Args: { p_given_name: string; p_family_name: string | null; p_bio: string | null; p_social_id: string | null };
         Returns: UserRow;

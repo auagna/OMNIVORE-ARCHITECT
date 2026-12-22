@@ -79,7 +79,7 @@ export default function HomePage() {
               <Link className="oa-label" href="/calendar">CALENDAR →</Link>
             </div>
             {next ? (
-              <ProgramEditorialLink snapshot={next} action="DETAIL →" headingLevel="h3" />
+              <ProgramEditorialLink snapshot={next} action="DETAIL →" headingLevel="h3" layout="feature" />
             ) : (
               <p className="oa-home-empty">{data.content?.emptyState || "예정된 프로그램이 없습니다."}</p>
             )}
@@ -119,7 +119,7 @@ export default function HomePage() {
               <Link className="oa-label" href="/programs">ALL PROGRAMS →</Link>
             </div>
             {otherOpenPrograms.length > 0 ? (
-              <ProgramEditorialList programs={otherOpenPrograms} headingLevel="h3" />
+              <ProgramEditorialList programs={otherOpenPrograms} headingLevel="h3" withCovers />
             ) : (
               <p className="oa-home-empty">{data.home.open.length > 0 ? "모집 중인 다음 일정은 위 NEXT에서 확인할 수 있습니다." : "현재 모집 중인 Program이 없습니다."}</p>
             )}
@@ -131,12 +131,14 @@ export default function HomePage() {
             </div>
             {data.home.recentRecords.map(({ record, program }, index) => (
               <article className="oa-record-teaser" key={record.id}>
-                <p className="oa-overline">RECORD / {String(index + 27).padStart(3, "0")}</p>
-                <h3>{record.what}</h3>
-                <div className="oa-row-between">
-                  <time className="oa-meta oa-muted oa-mono" dateTime={record.createdAt}>{formatShortDate(record.createdAt)}</time>
-                  <Link className="oa-label" href={`/program/${program.id}?tab=record`}>READ →</Link>
-                </div>
+                <Link className="oa-record-teaser__link" href={`/program/${program.id}?tab=record`}>
+                  <p className="oa-overline">RECORD / {String(index + 27).padStart(3, "0")}</p>
+                  <h3>{record.what}</h3>
+                  <div className="oa-row-between">
+                    <time className="oa-meta oa-muted oa-mono" dateTime={record.createdAt}>{formatShortDate(record.createdAt)}</time>
+                    <span className="oa-label">READ →</span>
+                  </div>
+                </Link>
               </article>
             ))}
             {data.home.recentRecords.length === 0 ? <p className="oa-home-empty">아직 Record가 없습니다.</p> : null}

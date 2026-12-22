@@ -1,16 +1,19 @@
 import { formatLongDate, formatProgramKind, formatTimeRange } from "@/lib/format";
 import type { ParticipationStatus, ProgramSnapshot } from "@/types";
+import { ProgramCover } from "./program-cover";
 
 export interface ProgramDetailHeroProps {
   snapshot: ProgramSnapshot;
   participationStatus?: ParticipationStatus | null;
   headingLevel?: "h1" | "h3";
+  showCover?: boolean;
 }
 
 export function ProgramDetailHero({
   snapshot,
   participationStatus = null,
   headingLevel = "h1",
+  showCover = false,
 }: ProgramDetailHeroProps) {
   const { program } = snapshot;
   const Heading = headingLevel;
@@ -18,6 +21,7 @@ export function ProgramDetailHero({
 
   return (
     <header className="oa-program-hero">
+      {showCover ? <ProgramCover program={program} variant="detail" /> : null}
       <div className="oa-detail-code">
         <span className="oa-overline">{formatProgramKind(program)}</span>
         <span className="oa-overline">{program.code}</span>

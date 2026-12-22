@@ -15,6 +15,30 @@ function snapshotFor(id: string) {
 
 describe("Program category labels", () => {
   it.each([
+    [MOCK_PROGRAM_IDS.exhibition, "EXHIBITION", "14:00", "리움미술관"],
+    [MOCK_PROGRAM_IDS.workshop, "WORKSHOP", "13:00", "을지로 목공 작업실"],
+  ])("puts the short category on the cover and logistics below the title for %s", (id, label, time, place) => {
+    const snapshot = snapshotFor(id);
+    const { rerender } = render(<ProgramEditorialLink snapshot={snapshot} layout="row" />);
+    const link = screen.getByRole("link");
+    const heading = screen.getByRole("heading", { name: snapshot.program.title });
+    const coverLabel = screen.getByText(label);
+    expect(coverLabel.closest("a")).toBe(link);
+    expect(link).toHaveAttribute("href", `/program/${id}`);
+    expect(coverLabel.parentElement?.querySelector("img")).toHaveAttribute("alt", "");
+    expect(heading.previousElementSibling).toBeNull();
+    expect(heading.nextElementSibling).toHaveTextContent(time);
+    expect(heading.nextElementSibling).toHaveTextContent(place);
+    expect(link).not.toHaveTextContent(/GATHERING|RECRUITING|VIEW/);
+
+    rerender(<ProgramDetailHero snapshot={snapshot} showCover />);
+    expect(screen.getByText(`GATHERING / ${label}`)).toBeVisible();
+    expect(document.querySelector("header img")).toBeInTheDocument();
+    rerender(<ProgramDetailHero snapshot={snapshot} />);
+    expect(document.querySelector("header img")).not.toBeInTheDocument();
+  });
+
+  it.each([
     [MOCK_PROGRAM_IDS.exhibition, "EXHIBITION", "GATHERING / EXHIBITION"],
     [MOCK_PROGRAM_IDS.workshop, "WORKSHOP", "GATHERING / WORKSHOP"],
     [MOCK_PROGRAM_IDS.reading, "READING", "READING"],

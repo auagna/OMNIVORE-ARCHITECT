@@ -29,7 +29,7 @@ export function ProgramSchedule({ programs }: { programs: readonly ProgramSnapsh
             <div className="oa-section-heading">
               <h2 className="oa-mono" id={headingId}><time dateTime={date}>{day.label}</time></h2>
             </div>
-            <ProgramEditorialList programs={day.programs} headingLevel="h3" dateInGroupHeading />
+            <ProgramEditorialList programs={day.programs} headingLevel="h3" dateInGroupHeading withCovers />
           </section>
         );
       })}

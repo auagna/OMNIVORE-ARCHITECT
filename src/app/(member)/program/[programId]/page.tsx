@@ -764,6 +764,7 @@ export default function ProgramDetailPage() {
     <main className="oa-page oa-page--narrow oa-page--program-detail" data-join-available={capabilities.canJoin || undefined}>
       <ProgramDetailHero
         snapshot={snapshot}
+        showCover={tab === "info"}
         participationStatus={participation?.status}
       />
       <div className="oa-detail-secondary-action">

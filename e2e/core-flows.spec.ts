@@ -181,6 +181,22 @@ test.describe("Phase 1–3 critical journeys", () => {
       expect(recordBounds.y).toBeGreaterThan(openBounds.y + openBounds.height);
       expect(recordBounds.x).toBeCloseTo(openBounds.x, 0);
       expect(recordBounds.width).toBeCloseTo(openBounds.width, 0);
+      for (const label of ["EXHIBITION", "WORKSHOP"]) {
+        const row = openSection.getByRole("link", { name: new RegExp(label) });
+        const cover = row.locator(".oa-program-cover");
+        await expect(cover).toHaveText(label);
+        const [tile, title, logistics] = await Promise.all([
+          cover.boundingBox(),
+          row.getByRole("heading").boundingBox(),
+          row.locator(".oa-item-logistics").boundingBox(),
+        ]);
+        if (!tile || !title || !logistics) throw new Error("Missing OPEN row content");
+        expect(tile.width).toBeCloseTo(tile.height, 0);
+        expect(title.x).toBeGreaterThan(tile.x + tile.width);
+        expect(logistics.x).toBeCloseTo(title.x, 0);
+        expect(logistics.y - title.y - title.height).toBeLessThanOrEqual(8);
+        expect(logistics.y).toBeGreaterThanOrEqual(title.y + title.height - 1);
+      }
       const typeSizes = await page.locator(".oa-page--home").evaluate((home) => {
         const readSize = (selector: string) => {
           const item = home.querySelector(selector);

@@ -4,10 +4,11 @@ import Link from "next/link";
 import { useCallback } from "react";
 import { OAParticleWordmark } from "@/components/ui";
 import { useAppState, useRepositoryQuery } from "@/features/app-state/app-state-provider";
-import { ProgramEditorialLink, ProgramEditorialList } from "@/features/programs/views/program-editorial-link";
+import { browseHref } from "@/features/programs/model/month-grid";
+import { ProgramEditorialLink, ProgramEditorialList, RecordEditorialLink } from "@/features/programs/views/program-editorial-link";
 import { QueryError, QueryLoading } from "@/features/programs/views/query-state";
 import { currentDate, currentTimestamp } from "@/lib/current-time";
-import { formatShortDate, toInputDate } from "@/lib/format";
+import { toInputDate } from "@/lib/format";
 import type { OARepository } from "@/lib/repositories";
 import type { HomeAction } from "@/types";
 
@@ -35,24 +36,29 @@ function homeActionPresentation(action: HomeAction) {
 }
 
 export default function HomePage() {
-  const { currentUserId } = useAppState();
+  const { currentUserId, sessionLoading } = useAppState();
   const query = useCallback(async (repository: OARepository) => {
+    const now = currentTimestamp();
     const [home, content, actions] = await Promise.all([
-      repository.getHomeData(currentTimestamp()),
+      repository.getHomeData(now, currentUserId),
       repository.getPageContent("home"),
       currentUserId
-        ? repository.listMyActions(currentUserId, currentTimestamp())
+        ? repository.listMyActions(currentUserId, now)
         : Promise.resolve([]),
     ]);
-    return { home, content, actions };
+    return { home, content, actions, viewerId: currentUserId };
   }, [currentUserId]);
-  const { data, loading, error, reload } = useRepositoryQuery(query, [currentUserId]);
+  const { data: result, loading, error, reload } = useRepositoryQuery(query, [currentUserId]);
+  const data = !sessionLoading && !error && result?.viewerId === currentUserId ? result : null;
   const date = currentDate();
   const day = new Intl.DateTimeFormat("en-GB", { day: "2-digit", timeZone: "Asia/Seoul" }).format(date);
   const month = new Intl.DateTimeFormat("en-GB", { month: "short", timeZone: "Asia/Seoul" }).format(date).toUpperCase();
   const year = new Intl.DateTimeFormat("en-GB", { year: "numeric", timeZone: "Asia/Seoul" }).format(date);
   const dateTime = toInputDate(date.toISOString());
+  const myNext = data?.home.myNext;
+  const myDate = myNext ? toInputDate(myNext.program.startAt) : dateTime;
   const next = data?.home.next;
+  const nextDate = next ? toInputDate(next.program.startAt) : dateTime;
   const otherOpenPrograms = data?.home.open.filter(({ program }) => program.id !== next?.program.id) ?? [];
 
   return (
@@ -68,15 +74,29 @@ export default function HomePage() {
         {data?.content?.description ? <p className="oa-home-intro">{data.content.description}</p> : null}
       </header>
 
-      {loading ? <QueryLoading /> : null}
+      {loading || (!data && !error) ? <QueryLoading /> : null}
       {error ? <QueryError message={error.message} onRetry={reload} /> : null}
 
       {data ? (
         <>
+          {currentUserId ? (
+            <section className="oa-section oa-home-mine" aria-labelledby="my-schedule-heading">
+              <div className="oa-section-heading">
+                <h2 id="my-schedule-heading">내 일정</h2>
+                <Link className="oa-label" href={browseHref({ calendar: true, scope: "MINE", date: myDate })}>내 캘린더 →</Link>
+              </div>
+              {myNext ? (
+                <ProgramEditorialList programs={[myNext]} headingLevel="h3" withCovers />
+              ) : (
+                <p className="oa-home-empty">예정된 내 일정이 없습니다.</p>
+              )}
+            </section>
+          ) : null}
+
           <section className="oa-section oa-home-next" aria-labelledby="next-heading">
             <div className="oa-section-heading">
               <h2 id="next-heading">NEXT</h2>
-              <Link className="oa-label" href="/calendar">CALENDAR →</Link>
+              <Link className="oa-label" href={browseHref({ calendar: true, date: nextDate })}>CALENDAR →</Link>
             </div>
             {next ? (
               <ProgramEditorialLink snapshot={next} action="DETAIL →" headingLevel="h3" layout="feature" />
@@ -129,19 +149,15 @@ export default function HomePage() {
             <div className="oa-section-heading">
               <h2 id="record-heading">FROM OMNIVORE</h2>
             </div>
-            {data.home.recentRecords.map(({ record, program }, index) => (
-              <article className="oa-record-teaser" key={record.id}>
-                <Link className="oa-record-teaser__link" href={`/program/${program.id}?tab=record`}>
-                  <p className="oa-overline">RECORD / {String(index + 27).padStart(3, "0")}</p>
-                  <h3>{record.what}</h3>
-                  <div className="oa-row-between">
-                    <time className="oa-meta oa-muted oa-mono" dateTime={record.createdAt}>{formatShortDate(record.createdAt)}</time>
-                    <span className="oa-label">READ →</span>
-                  </div>
-                </Link>
-              </article>
-            ))}
-            {data.home.recentRecords.length === 0 ? <p className="oa-home-empty">아직 Record가 없습니다.</p> : null}
+            {data.home.recentRecords.length ? (
+              <div className="oa-editorial-list">
+                {data.home.recentRecords.map((item, index) => (
+                  <RecordEditorialLink key={item.record.id} item={item} number={index + 27} />
+                ))}
+              </div>
+            ) : (
+              <p className="oa-home-empty">아직 Record가 없습니다.</p>
+            )}
           </section>
         </>
       ) : null}

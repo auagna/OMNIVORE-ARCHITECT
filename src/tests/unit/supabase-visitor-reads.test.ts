@@ -127,6 +127,7 @@ describe("Supabase public Program reads", () => {
   it("preserves host and aggregate counts on Home, Explore and ALL without private queries", async () => {
     const { repository, from } = fixture("guest");
     await expect(repository.getHomeData(now)).resolves.toMatchObject({
+      myNext: null,
       next: publicSnapshot,
       open: [publicSnapshot],
     });
@@ -142,6 +143,18 @@ describe("Supabase public Program reads", () => {
     await expect(repository.getProgramSnapshotById(programId, now, viewerId)).resolves.toMatchObject(publicSnapshot);
     expect(from).not.toHaveBeenCalledWith("participations");
     expect(from).not.toHaveBeenCalledWith("gathering_payment_instructions");
+  });
+
+  it("personalizes Home only for the verified user and never loads payment instructions for it", async () => {
+    const { repository, from } = fixture("participant");
+    await expect(repository.getHomeData(now, host.id)).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(repository.getHomeData(now, memberId)).resolves.toMatchObject({
+      myNext: publicSnapshot, next: null, open: [],
+    });
+    expect(from).not.toHaveBeenCalledWith("gathering_payment_instructions");
+    const guest = fixture("guest");
+    await expect(guest.repository.getHomeData(now, memberId)).rejects.toMatchObject({ code: "UNAUTHORIZED" });
+    expect(guest.from).not.toHaveBeenCalledWith("participations");
   });
 
   it("uses the signed-in participant's own row for MINE and allowed instructions for detail", async () => {

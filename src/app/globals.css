@@ -206,6 +206,7 @@ a, button, summary, select {
   text-decoration: none;
 }
 .oa-mobile-header__my { justify-self: start; justify-content: center; border-radius: 50%; }
+.oa-mobile-header__home { display: grid; place-items: center; width: 44px; height: 44px; color: inherit; }
 .oa-mobile-header__my .oa-profile-avatar { width: 44px; }
 .oa-mobile-header__actions { display: flex; justify-self: end; align-items: center; gap: 8px; }
 .oa-profile-avatar { position: relative; display: inline-grid; width: 56px; aspect-ratio: 1; flex: none; place-items: center; overflow: hidden; border: 1px solid var(--oa-line); border-radius: 50%; background: var(--oa-surface); color: var(--oa-ink); }
@@ -230,7 +231,7 @@ a, button, summary, select {
 }
 .oa-mobile-navigation {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   min-width: 0;
   background: var(--oa-surface);
   border: 1px solid var(--oa-line);

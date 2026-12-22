@@ -496,7 +496,9 @@ export class BrowserMockRepository implements OARepository {
 
   async getHomeData(
     now: ISODateTime = new Date().toISOString(),
+    viewerId: string | null = null,
   ): Promise<HomeData> {
+    const viewer = this.state.users.find((user) => user.id === viewerId) ?? null;
     return clone(
       selectHomeData(
         this.state.programs,
@@ -504,6 +506,7 @@ export class BrowserMockRepository implements OARepository {
         this.state.participations,
         this.state.records,
         now,
+        isActiveUser(viewer) ? viewer.id : null,
       ),
     );
   }
@@ -602,8 +605,8 @@ export class BrowserMockRepository implements OARepository {
   }
 
   async listCalendarPrograms(
-    from: ISODateTime,
-    to: ISODateTime,
+    from: ISODateTime | undefined,
+    to: ISODateTime | undefined,
     now: ISODateTime = new Date().toISOString(),
     scope: CalendarScope = "ALL",
     viewerId: string | null = null,

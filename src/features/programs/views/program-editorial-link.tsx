@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { formatProgramKind, formatShortDate, formatTime } from "@/lib/format";
-import type { ProgramSnapshot } from "@/types";
+import type { HomeRecordItem, ProgramSnapshot } from "@/types";
 import { ProgramCover } from "../components/program-cover";
 
 export function ProgramEditorialLink({
@@ -20,14 +20,13 @@ export function ProgramEditorialLink({
   const Heading = headingLevel;
   const resolvedAction = action ?? "VIEW →";
   const date = formatShortDate(program.startAt);
-  const label = formatProgramKind(program, "short");
 
   return (
     <article className="oa-editorial-item">
       <Link className="oa-editorial-link" data-layout={layout} href={`/program/${program.id}`}>
         {layout !== "list" ? <ProgramCover program={program} variant={layout} /> : null}
         <div className="oa-item-main">
-          {layout !== "row" ? <p className="oa-overline">{label}</p> : null}
+          {layout === "list" ? <p className="oa-overline">{formatProgramKind(program, "short")}</p> : null}
           <Heading className="oa-item-title">{program.title}</Heading>
           <p className="oa-meta oa-item-logistics">
             <time dateTime={program.startAt}>{formatTime(program.startAt)}</time>
@@ -47,6 +46,24 @@ export function ProgramEditorialLink({
             </p>
           ) : null}
           {layout !== "row" ? <p className="oa-item-action">{resolvedAction}</p> : null}
+        </div>
+      </Link>
+    </article>
+  );
+}
+
+export function RecordEditorialLink({ item, number }: { item: HomeRecordItem; number: number }) {
+  const { program, record } = item;
+  return (
+    <article className="oa-editorial-item">
+      <Link className="oa-editorial-link" data-layout="row" href={`/program/${program.id}?tab=record`}>
+        <ProgramCover program={program} variant="row" label={`RECORD / ${String(number).padStart(3, "0")}`} />
+        <div className="oa-item-main">
+          <h3 className="oa-item-title">{record.what}</h3>
+        </div>
+        <div className="oa-item-side">
+          <time className="oa-meta oa-mono oa-item-date" dateTime={record.createdAt}>{formatShortDate(record.createdAt)}</time>
+          <span className="oa-item-action">READ →</span>
         </div>
       </Link>
     </article>

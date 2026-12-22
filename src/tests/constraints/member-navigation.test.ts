@@ -18,14 +18,16 @@ describe("v3.1 member information architecture", () => {
     expect(myPage).toContain('id="my-messages"');
   });
 
-  it("places action-required work between Next and Open on Home", () => {
+  it("puts My schedule above Next and action-required work between Next and Open", () => {
     const home = source("src/app/(member)/page.tsx");
+    const mine = home.indexOf('id="my-schedule-heading"');
     const next = home.indexOf('id="next-heading"');
     const action = home.indexOf('id="my-action-heading"');
     const open = home.indexOf('id="open-heading"');
     const record = home.indexOf('id="record-heading"');
 
-    expect(next).toBeGreaterThan(-1);
+    expect(mine).toBeGreaterThan(-1);
+    expect(next).toBeGreaterThan(mine);
     expect(action).toBeGreaterThan(next);
     expect(open).toBeGreaterThan(action);
     expect(record).toBeGreaterThan(open);

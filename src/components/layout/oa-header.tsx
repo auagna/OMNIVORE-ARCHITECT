@@ -19,7 +19,9 @@ export function OAHeader() {
         <Link href="/my" className="oa-mobile-header__my" aria-label="MY 프로필">
           {currentUserId ? <HeaderProfileAvatar key={currentUserId} userId={currentUserId} /> : <ProfileAvatar />}
         </Link>
-        <OAMiniLogo className="h-3 w-6" aria-hidden="true" />
+        <Link href="/" className="oa-mobile-header__home oa-pressable" aria-label="OMNIVORE ARCHITECT 홈">
+          <OAMiniLogo className="h-3 w-6" aria-hidden="true" />
+        </Link>
         <div className="oa-mobile-header__actions">
           <Link href="/gatherings/propose" className="oa-mobile-header__propose oa-pressable" aria-label="모임 제안" aria-current={pathname === "/gatherings/propose" ? "page" : undefined}>
             <span aria-hidden="true">+</span>

@@ -119,6 +119,13 @@ test.describe("Phase 1–3 critical journeys", () => {
     await page.getByRole("link", { name: /공지.*리움 전시 같이 보기/ }).click();
     await expect(page).toHaveURL(/tab=talk&message=message-exhibition-notice/);
     await expect(page.locator("#message-message-exhibition-notice")).toBeFocused();
+    await page.getByRole("link", { name: "OMNIVORE ARCHITECT 홈" }).click();
+    const mine = page.getByRole("region", { name: "내 일정", exact: true });
+    await expect(mine.getByRole("heading", { name: "리움 전시 같이 보기" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "리움 전시 같이 보기" })).toHaveCount(1);
+    await mine.getByRole("link", { name: /내 캘린더/ }).click();
+    await expect(page).toHaveURL(/programs\?view=calendar.*scope=mine.*date=2026-08-22/);
+    await expect(page.getByRole("region", { name: "22 AUG" }).getByText("리움 전시 같이 보기")).toBeVisible();
   });
 
   test("shared dock, profile, and proposal stay reachable across screen sizes", async ({ page }) => {
@@ -131,7 +138,7 @@ test.describe("Phase 1–3 critical journeys", () => {
     if (!bounds) throw new Error("Expected bottom navigation");
     expect(bounds.x + bounds.width / 2).toBeCloseTo(width / 2, 0);
     expect(bounds.y + bounds.height).toBeCloseTo(page.viewportSize()!.height - 10, 0);
-    await expect(dock.getByRole("link")).toHaveText(["홈", "캘린더", "탐색"]);
+    await expect(dock.getByRole("link")).toHaveText(["홈", "탐색"]);
     await expect(dock.getByRole("link", { name: "홈", exact: true })).toHaveAttribute("aria-current", "page");
     await expect(page.getByRole("link", { name: "MY 프로필" })).toBeVisible();
     const header = page.getByRole("banner");
@@ -163,8 +170,12 @@ test.describe("Phase 1–3 critical journeys", () => {
     await page.setViewportSize({ width: 320, height: 690 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
 
-    await dock.getByRole("link", { name: "캘린더", exact: true }).click();
-    await expect(page.getByRole("heading", { name: "CALENDAR", exact: true })).toBeVisible();
+    await page.getByRole("link", { name: "캘린더", exact: true }).click();
+    await expect(page.getByRole("table")).toBeVisible();
+    await expect(page.getByRole("link", { name: "WORKSHOP", exact: true })).toHaveAttribute("aria-current", "page");
+    await expect(dock.getByRole("link", { name: "탐색" })).toHaveAttribute("aria-current", "page");
+    await page.getByRole("link", { name: "OMNIVORE ARCHITECT 홈" }).click();
+    await expect(page.getByRole("heading", { name: "내 일정", exact: true })).toBeVisible();
   });
 
   test("HOME keeps a consistent type scale and visible next event", async ({ page }) => {
@@ -181,20 +192,28 @@ test.describe("Phase 1–3 critical journeys", () => {
       expect(recordBounds.y).toBeGreaterThan(openBounds.y + openBounds.height);
       expect(recordBounds.x).toBeCloseTo(openBounds.x, 0);
       expect(recordBounds.width).toBeCloseTo(openBounds.width, 0);
-      for (const label of ["EXHIBITION", "WORKSHOP"]) {
-        const row = openSection.getByRole("link", { name: new RegExp(label) });
+      const nextSection = page.getByRole("region", { name: "NEXT", exact: true });
+      const openCover = await openSection.locator(".oa-program-cover").first().boundingBox();
+      if (!openCover) throw new Error("Expected an OPEN cover");
+      for (const [section, label] of [
+        [nextSection, "READING"], [openSection, "EXHIBITION"],
+        [openSection, "WORKSHOP"], [recordsSection, "RECORD / 027"],
+      ] as const) {
+        const row = section.getByRole("link", { name: new RegExp(label) });
         const cover = row.locator(".oa-program-cover");
         await expect(cover).toHaveText(label);
         const [tile, title, logistics] = await Promise.all([
           cover.boundingBox(),
           row.getByRole("heading").boundingBox(),
-          row.locator(".oa-item-logistics").boundingBox(),
+          row.locator(section === recordsSection ? ".oa-item-side" : ".oa-item-logistics").boundingBox(),
         ]);
-        if (!tile || !title || !logistics) throw new Error("Missing OPEN row content");
+        if (!tile || !title || !logistics) throw new Error(`Missing row content: ${label}`);
         expect(tile.width).toBeCloseTo(tile.height, 0);
+        expect(tile.width).toBeCloseTo(openCover.width, 0);
+        expect(tile.x).toBeCloseTo(openCover.x, 0);
         expect(title.x).toBeGreaterThan(tile.x + tile.width);
         expect(logistics.x).toBeCloseTo(title.x, 0);
-        expect(logistics.y - title.y - title.height).toBeLessThanOrEqual(8);
+        if (section !== recordsSection) expect(logistics.y - title.y - title.height).toBeLessThanOrEqual(8);
         expect(logistics.y).toBeGreaterThanOrEqual(title.y + title.height - 1);
       }
       const typeSizes = await page.locator(".oa-page--home").evaluate((home) => {
@@ -233,7 +252,7 @@ test.describe("Phase 1–3 critical journeys", () => {
     expect(Math.abs(compact.next - expanded.next)).toBeLessThan(1);
   });
 
-  test("HOME and Explore share the ordinary program row rhythm", async ({ page }) => {
+  test("HOME, Explore and Calendar share the ordinary program row rhythm", async ({ page }) => {
     const currentWidth = page.viewportSize()?.width ?? 390;
     const measureRow = async (row: Locator) => {
       await expect(row).toBeVisible();
@@ -246,6 +265,8 @@ test.describe("Phase 1–3 critical journeys", () => {
         return {
           x,
           width,
+          coverWidth: link.querySelector(".oa-program-cover")!.getBoundingClientRect().width,
+          textInset: title.getBoundingClientRect().x - x,
           fontSize: titleStyle.fontSize,
           fontWeight: titleStyle.fontWeight,
           lineHeight: titleStyle.lineHeight,
@@ -275,6 +296,12 @@ test.describe("Phase 1–3 critical journeys", () => {
     }
     await expect(day.getByRole("heading", { name: "22 AUG 2026" })).toBeVisible();
     await expect(row.locator(".oa-item-date")).toHaveClass(/oa-visually-hidden/);
+    await page.goto("/calendar?month=2026-08&date=2026-08-22");
+    const agendaRow = page.getByRole("region", { name: "22 AUG", exact: true }).getByRole("link", { name });
+    for (const width of widths) {
+      await page.setViewportSize({ width, height: 850 });
+      expect(await measureRow(agendaRow)).toEqual(homeRows.get(width));
+    }
   });
 
   test("MY promotes operations for the dev admin identity only", async ({ page }) => {

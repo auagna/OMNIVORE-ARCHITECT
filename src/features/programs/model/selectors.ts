@@ -84,7 +84,7 @@ export function buildProgramSnapshot(
   };
 }
 
-function matchesFilter(program: Program, filter: ProgramFilter): boolean {
+export function matchesFilter(program: Program, filter: ProgramFilter): boolean {
   if (filter.type && program.type !== filter.type) return false;
   if (filter.status && program.status !== filter.status) return false;
   if (
@@ -122,6 +122,7 @@ export function selectHomeData(
   participations: readonly Participation[],
   records: readonly ProgramRecord[],
   now: ISODateTime = new Date().toISOString(),
+  viewerId: string | null = null,
 ): HomeData {
   const snapshots = selectPrograms(
     programs,
@@ -131,14 +132,21 @@ export function selectHomeData(
     {},
     now,
   );
+  const myNext = viewerId
+    ? personalSchedule(snapshots, participations, viewerId).find(({ program }) =>
+        (program.status === "OPEN" || program.status === "CLOSED") &&
+        time(program.endAt ?? program.startAt) >= time(now),
+      ) ?? null
+    : null;
+  const discovery = snapshots.filter(({ program }) => program.id !== myNext?.program.id);
   const next =
-    snapshots.find(
+    discovery.find(
       ({ program }) =>
         program.status !== "CANCELLED" &&
         program.status !== "COMPLETED" &&
         time(program.startAt) >= time(now),
     ) ?? null;
-  const open = snapshots.filter(
+  const open = discovery.filter(
     ({ program }) =>
       program.status === "OPEN" && time(program.endAt ?? program.startAt) >= time(now),
   );
@@ -149,7 +157,7 @@ export function selectHomeData(
       return program ? [{ record, program }] : [];
     })
     .slice(0, 3);
-  return { next, open, recentRecords };
+  return { myNext, next, open, recentRecords };
 }
 
 export function selectCalendarPrograms(
@@ -157,8 +165,8 @@ export function selectCalendarPrograms(
   users: readonly MemberDirectoryEntry[],
   participations: readonly Participation[],
   records: readonly ProgramRecord[],
-  from: ISODateTime,
-  to: ISODateTime,
+  from: ISODateTime | undefined,
+  to: ISODateTime | undefined,
   now: ISODateTime = new Date().toISOString(),
   scope: CalendarScope = "ALL",
   viewerId: string | null = null,
@@ -172,8 +180,14 @@ export function selectCalendarPrograms(
     now,
   );
   if (scope === "ALL") return snapshots;
-  if (viewerId === null) return [];
+  return viewerId ? personalSchedule(snapshots, participations, viewerId) : [];
+}
 
+function personalSchedule(
+  snapshots: ProgramSnapshot[],
+  participations: readonly Participation[],
+  viewerId: string,
+) {
   const participatingProgramIds = new Set(
     participations
       .filter(

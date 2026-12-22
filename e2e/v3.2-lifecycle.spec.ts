@@ -350,7 +350,7 @@ test.describe("v3.2 lifecycle state matrix", () => {
     await expect(today).toBeVisible();
     await expect(today).toHaveAttribute(
       "href",
-      /^\/calendar\?month=\d{4}-\d{2}&scope=all&date=\d{4}-\d{2}-\d{2}$/,
+      /^\/programs\?view=calendar&month=\d{4}-\d{2}&date=\d{4}-\d{2}-\d{2}$/,
     );
 
     await page.goto(`/program/${EXHIBITION_ID}`);

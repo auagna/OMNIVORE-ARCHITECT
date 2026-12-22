@@ -808,17 +808,24 @@ export class SupabaseOARepository implements OARepository {
 
   async getHomeData(
     now: ISODateTime = new Date().toISOString(),
+    viewerId: string | null = null,
   ): Promise<HomeData> {
-    const model = await this.loadVisibleModel("public");
+    const actorId = viewerId ? await this.currentUserId() : null;
+    if (actorId !== viewerId) throw new RepositoryError("FORBIDDEN", "로그인 계정이 변경되었습니다.");
+    const model = await this.loadVisibleModel(actorId ? "participating" : "public");
     const selected = selectHomeData(
       model.programs,
       model.users,
       model.participations,
       model.records,
       now,
+      actorId,
     );
     return {
       ...selected,
+      myNext: selected.myNext
+        ? this.withAggregateCounts([selected.myNext], model, now)[0]
+        : null,
       next: selected.next
         ? this.withAggregateCounts([selected.next], model, now)[0]
         : null,
@@ -913,8 +920,8 @@ export class SupabaseOARepository implements OARepository {
   }
 
   async listCalendarPrograms(
-    from: ISODateTime,
-    to: ISODateTime,
+    from: ISODateTime | undefined,
+    to: ISODateTime | undefined,
     now: ISODateTime = new Date().toISOString(),
     scope: CalendarScope = "ALL",
     viewerId: string | null = null,

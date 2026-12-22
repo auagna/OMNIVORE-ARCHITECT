@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { buildMonthGrid, programTypeMark } from "@/features/programs/model/month-grid";
+import { browseHref, buildMonthGrid, programTypeMark, type BrowseFilters } from "@/features/programs/model/month-grid";
 import { toInputDate } from "@/lib/format";
 import type { CalendarScope, ProgramSnapshot } from "@/types";
 
@@ -9,12 +9,14 @@ export function MonthCalendar({
   month,
   selectedDate,
   scope,
+  filters,
   programs,
   today,
 }: {
   month: string;
-  selectedDate: string;
+  selectedDate: string | null;
   scope: CalendarScope;
+  filters?: Pick<BrowseFilters, "type" | "category">;
   programs: ProgramSnapshot[];
   today: string;
 }) {
@@ -52,7 +54,8 @@ export function MonthCalendar({
                       className="oa-calendar-cell oa-motion-ui"
                       data-selected={day.date === selectedDate ? "true" : undefined}
                       data-today={day.isToday ? "true" : undefined}
-                      href={`/calendar?month=${month}&scope=${scope.toLowerCase()}&date=${day.date}`}
+                      href={browseHref({ ...filters, calendar: true, month, scope, date: day.date })}
+                      scroll={false}
                       aria-current={day.date === selectedDate ? "date" : undefined}
                       aria-label={`${label}, Program ${dayPrograms.length}개`}
                     >

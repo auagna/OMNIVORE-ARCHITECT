@@ -12,9 +12,10 @@ function coverFor(program: Program) {
   return null;
 }
 
-export function ProgramCover({ program, variant }: {
+export function ProgramCover({ program, variant, label }: {
   program: Program;
   variant: "feature" | "row" | "detail";
+  label?: string;
 }) {
   const cover = coverFor(program);
   if (!cover && variant === "detail") return null;
@@ -26,11 +27,11 @@ export function ProgramCover({ program, variant }: {
           alt=""
           width={1254}
           height={1254}
-          sizes={variant === "row" ? "104px" : variant === "feature" ? "160px" : "(max-width: 800px) 100vw, 728px"}
+          sizes={variant === "detail" ? "(max-width: 800px) 100vw, 728px" : "104px"}
           loading={variant === "row" ? "lazy" : "eager"}
         />
       ) : <OAMiniLogo />}
-      {variant === "row" ? <span className="oa-cover-label">{formatProgramKind(program, "short")}</span> : null}
+      {variant !== "detail" ? <span className="oa-cover-label">{label ?? formatProgramKind(program, "short")}</span> : null}
     </div>
   );
 }

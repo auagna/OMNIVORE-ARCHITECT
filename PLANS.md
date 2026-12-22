@@ -11,6 +11,22 @@ Use this file for multi-stage work that cannot be completed and verified in one 
 - `Verified` — acceptance evidence is recorded.
 - `Superseded` — replaced by a linked decision or plan.
 
+## Home and Explore navigation — Verified locally
+
+Keep Home and Explore in the dock and link the central header mark to Home.
+Move the month grid and dated agenda into Explore with shared type/category
+filters. Preserve existing calendar links and the signed-in MINE scope.
+Place the closest hosted or confirmed event above NEXT, using the same cover
+rows without repeating the event in discovery. No schema or permission changes.
+
+Local checks: 358 Vitest tests passed, including personal schedule selection
+and authenticated/guest reads. Lint, typecheck and production build passed.
+Checked the legacy date redirect, filtered calendar, empty personal schedule,
+view switching, header link and keyboard return in a local browser. At 320,
+375, 390, 430, 760 and 1280 px the dock split evenly and the 44 px mark link
+stayed centered without page overflow. Playwright suite and live account
+verification remain separate release checks.
+
 ## Mobile reading hierarchy — Verified locally
 
 Check Home → Explore → Detail and the shared layout on Calendar, MY, proposal,

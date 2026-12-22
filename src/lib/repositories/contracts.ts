@@ -94,11 +94,11 @@ export interface ProgramRepository {
     now?: ISODateTime,
     viewerId?: string | null,
   ): Promise<ProgramSnapshot | null>;
-  getHomeData(now?: ISODateTime): Promise<HomeData>;
+  getHomeData(now?: ISODateTime, viewerId?: string | null): Promise<HomeData>;
   listMyActions(userId: string, now?: ISODateTime): Promise<HomeAction[]>;
   listCalendarPrograms(
-    from: ISODateTime,
-    to: ISODateTime,
+    from: ISODateTime | undefined,
+    to: ISODateTime | undefined,
     now?: ISODateTime,
     scope?: CalendarScope,
     viewerId?: string | null,

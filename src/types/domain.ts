@@ -375,6 +375,7 @@ export interface HomeRecordItem {
 }
 
 export interface HomeData {
+  myNext: ProgramSnapshot | null;
   next: ProgramSnapshot | null;
   open: ProgramSnapshot[];
   recentRecords: HomeRecordItem[];

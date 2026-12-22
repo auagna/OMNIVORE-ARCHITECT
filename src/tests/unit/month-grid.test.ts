@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  browseHref,
   buildMonthGrid,
   normalizeCalendarDate,
   programTypeMark,
@@ -24,6 +25,14 @@ describe("month grid", () => {
     expect(normalizeCalendarDate("2026-08", "2026-09-01", "2026-08-18")).toBe("2026-08-18");
     expect(normalizeCalendarDate("2026-08", "invalid", "2026-09-02")).toBe("2026-08-01");
     expect(normalizeCalendarDate("2026-08", null, "2026-08-18")).toBe("2026-08-18");
+    expect(normalizeCalendarDate("2026-02", "2026-02-31", "2026-08-18")).toBe("2026-02-01");
+  });
+
+  it("keeps personal scope and date when switching views and drops unrelated subcategories", () => {
+    const filters = { date: "2026-08-22", type: "GATHERING", category: "EXHIBITION", scope: "MINE" } as const;
+    expect(browseHref({ ...filters, calendar: true })).toBe("/programs?view=calendar&month=2026-08&scope=mine&date=2026-08-22&type=GATHERING&category=EXHIBITION");
+    expect(browseHref({ ...filters, type: "READING" })).toBe("/programs?month=2026-08&scope=mine&date=2026-08-22&type=READING");
+    expect(browseHref({})).toBe("/programs");
   });
 
   it("maps the three Program types to compact calendar marks", () => {

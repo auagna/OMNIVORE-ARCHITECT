@@ -19,11 +19,6 @@ const items: NavigationItem[] = [
     icon: <svg className={iconClass} viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M2.5 9.25 10 2.5l7.5 6.75V17.5h-5v-5h-5v5h-5V9.25Z" stroke="currentColor" /></svg>,
   },
   {
-    href: "/calendar",
-    label: "캘린더",
-    icon: <svg className={iconClass} viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M3 5h14v12H3V5Zm0 4h14M6 2.5V7M14 2.5V7" stroke="currentColor" /></svg>,
-  },
-  {
     href: "/programs",
     label: "탐색",
     icon: <svg className={iconClass} viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M3 3h14v14H3V3Zm0 5h14M8 8v9" stroke="currentColor" /></svg>,

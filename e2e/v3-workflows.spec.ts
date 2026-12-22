@@ -184,12 +184,12 @@ test.describe("v3 approval, calendar, export, and content workflows", () => {
     await expect(page).toHaveURL(/month=2026-08/);
     await page.goto("/calendar?month=2026-08&scope=all&date=2026-08-29");
     const scope = page.getByRole("navigation", { name: "Calendar scope" });
-    await expect(scope.getByRole("link", { name: "ALL" })).toHaveAttribute("aria-current", "page");
+    await expect(scope.getByRole("link", { name: "전체" })).toHaveAttribute("aria-current", "page");
     await expect(page.getByRole("heading", { name: "작은 목재 오브젝트 만들기" })).toBeVisible();
 
-    await scope.getByRole("link", { name: "MINE" }).click();
+    await scope.getByRole("link", { name: "내 일정" }).click();
     await expect(page).toHaveURL(/scope=mine/);
-    await expect(scope.getByRole("link", { name: "MINE" })).toHaveAttribute("aria-current", "page");
+    await expect(scope.getByRole("link", { name: "내 일정" })).toHaveAttribute("aria-current", "page");
     await expect(page.getByRole("heading", { name: "작은 목재 오브젝트 만들기" })).toHaveCount(0);
     await expect(page.getByText(/^0 PROGRAMS$/i)).toBeVisible();
 

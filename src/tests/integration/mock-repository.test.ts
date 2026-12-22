@@ -34,6 +34,34 @@ const gatheringInput: CreateGatheringInput = {
 };
 
 describe("BrowserMockRepository core flows", () => {
+  it("keeps the nearest personal event ahead of discovery without duplicate rows", async () => {
+    const repo = repository();
+    expect((await repo.getHomeData(now, MOCK_CURRENT_USER_ID)).myNext).toBeNull();
+    const host = await repo.getHomeData(now, "user-host-reading");
+    expect(host.myNext?.program.id).toBe(MOCK_PROGRAM_IDS.reading);
+    expect(host.next?.program.id).toBe(MOCK_PROGRAM_IDS.exhibition);
+    await repo.joinProgram(MOCK_PROGRAM_IDS.exhibition, MOCK_CURRENT_USER_ID, now);
+    const home = await repo.getHomeData(now, MOCK_CURRENT_USER_ID);
+    expect(home.myNext?.program.id).toBe(MOCK_PROGRAM_IDS.exhibition);
+    expect(home.next?.program.id).toBe(MOCK_PROGRAM_IDS.reading);
+    expect(home.open.map(({ program }) => program.id)).not.toContain(MOCK_PROGRAM_IDS.exhibition);
+    expect((await repo.getHomeData("2026-08-24T00:00:00Z", MOCK_CURRENT_USER_ID)).myNext).toBeNull();
+    expect((await repo.getHomeData(now)).myNext).toBeNull();
+  });
+
+  it("excludes waitlists and cancelled events from the home preview", async () => {
+    const state = createMockRepositoryState();
+    const participant = state.participations[0].userId;
+    for (const entry of state.participations) {
+      if (entry.userId === participant) entry.status = "WAITLIST";
+    }
+    const reading = state.programs.find((program) => program.id === MOCK_PROGRAM_IDS.reading)!;
+    reading.status = "CANCELLED";
+    const repo = new BrowserMockRepository({ storageKey: `oa:test:${crypto.randomUUID()}`, initialState: state });
+    expect((await repo.getHomeData(now, participant)).myNext).toBeNull();
+    expect((await repo.getHomeData(now, reading.hostId)).myNext).toBeNull();
+  });
+
   it("joins an open Gathering and exposes it in MY upcoming", async () => {
     const repo = repository();
     const outcome = await repo.joinProgram(MOCK_PROGRAM_IDS.exhibition, MOCK_CURRENT_USER_ID, now);

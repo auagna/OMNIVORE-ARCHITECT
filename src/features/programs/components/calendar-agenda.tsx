@@ -11,13 +11,13 @@ function agendaDate(value: string): string {
 
 export function CalendarAgenda({ date, programs }: { date: string; programs: ProgramSnapshot[] }) {
   return (
-    <section className="oa-calendar-agenda" aria-labelledby="calendar-agenda-heading">
+    <section className="oa-calendar-agenda oa-page--browsing" aria-labelledby="calendar-agenda-heading">
       <div className="oa-section-heading">
         <h2 id="calendar-agenda-heading">{agendaDate(date)}</h2>
         <span className="oa-label">{programs.length} PROGRAM{programs.length === 1 ? "" : "S"}</span>
       </div>
       {programs.length ? (
-        <ProgramEditorialList programs={programs} headingLevel="h3" />
+        <ProgramEditorialList programs={programs} headingLevel="h3" dateInGroupHeading withCovers />
       ) : (
         <p className="oa-empty">선택한 날짜에 예정된 Program이 없습니다.</p>
       )}

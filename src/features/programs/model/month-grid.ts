@@ -1,4 +1,4 @@
-import type { ProgramType } from "@/types";
+import type { CalendarScope, GatheringCategory, ProgramType } from "@/types";
 
 export interface MonthGridDay {
   date: string;
@@ -31,8 +31,29 @@ export function buildMonthGrid(month: string, today: string): MonthGridDay[] {
 }
 
 export function normalizeCalendarDate(month: string, value: string | null, today: string): string {
-  if (value && /^\d{4}-\d{2}-\d{2}$/.test(value) && value.startsWith(`${month}-`)) return value;
+  if (value && value.startsWith(`${month}-`) && buildMonthGrid(month, today).some((day) => day.date === value && day.inCurrentMonth)) return value;
   return today.startsWith(`${month}-`) ? today : `${month}-01`;
+}
+
+export interface BrowseFilters {
+  calendar?: boolean;
+  month?: string;
+  date?: string | null;
+  scope?: CalendarScope;
+  type?: ProgramType | null;
+  category?: GatheringCategory | null;
+}
+
+export function browseHref({ calendar, month, date, scope, type, category }: BrowseFilters) {
+  const params = new URLSearchParams();
+  if (calendar) params.set("view", "calendar");
+  const activeMonth = month ?? date?.slice(0, 7);
+  if (activeMonth) params.set("month", activeMonth);
+  if (scope === "MINE") params.set("scope", "mine");
+  if (date) params.set("date", date);
+  if (type) params.set("type", type);
+  if (type === "GATHERING" && category) params.set("category", category);
+  return params.size ? `/programs?${params}` : "/programs";
 }
 
 export function programTypeMark(type: ProgramType): "T" | "R" | "G" {

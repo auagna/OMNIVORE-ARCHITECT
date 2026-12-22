@@ -43,6 +43,9 @@ type TableDefinition<Row, Insert, Update> = {
 export interface UserRow {
   id: string;
   name: string;
+  given_name?: string | null;
+  family_name?: string | null;
+  social_id?: string | null;
   email: string;
   image_media_id: string | null;
   occupation: string | null;
@@ -50,6 +53,13 @@ export interface UserRow {
   interests: string[];
   status: UserStatus;
   created_at: string;
+  updated_at: string;
+}
+
+export interface PersonalProgramReviewRow {
+  program_id: string;
+  user_id: string;
+  body: string;
   updated_at: string;
 }
 
@@ -338,6 +348,11 @@ export interface Database {
   public: {
     Tables: {
       users: TableDefinition<UserRow, UserInsert, UpdateRow<UserRow, "id" | "created_at">>;
+      personal_program_reviews: TableDefinition<
+        PersonalProgramReviewRow,
+        InsertRow<PersonalProgramReviewRow, "program_id" | "user_id" | "body">,
+        UpdateRow<PersonalProgramReviewRow, "program_id" | "user_id">
+      >;
       seasons: TableDefinition<SeasonRow, SeasonInsert, UpdateRow<SeasonRow, "id" | "created_at">>;
       memberships: TableDefinition<
         MembershipRow,
@@ -459,6 +474,14 @@ export interface Database {
       approve_pending_member: {
         Args: { p_user_id: string };
         Returns: AdminMemberRegistrationRow[];
+      };
+      update_own_profile: {
+        Args: { p_given_name: string; p_family_name: string | null; p_bio: string | null; p_social_id: string | null };
+        Returns: UserRow;
+      };
+      save_own_program_review: {
+        Args: { p_program_id: string; p_body: string };
+        Returns: PersonalProgramReviewRow;
       };
       get_program_host_profile: {
         Args: { p_program_id: string };

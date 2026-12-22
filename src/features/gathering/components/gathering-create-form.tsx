@@ -6,6 +6,7 @@ import {
   cloneElement,
   isValidElement,
   useCallback,
+  useId,
   useMemo,
   useRef,
   useState,
@@ -20,9 +21,11 @@ import {
   type GatheringFormValues,
 } from "@/features/gathering/model";
 import { getProgramCapabilities } from "@/features/programs/domain";
-import { formatLongDate, formatMoney } from "@/lib/format";
+import { formatLongDate, formatMoney, formatTime, formatTimeRange } from "@/lib/format";
+import { canSubmitGatheringProposal } from "@/lib/permissions/program";
+import type { CreateGatheringInput } from "@/types";
 
-const STEPS = ["WHAT", "WHEN & WHERE", "PEOPLE", "COST", "DETAILS", "PREVIEW"] as const;
+const STEPS = ["기본 정보", "일정과 장소", "참가 인원", "비용", "모임 설명", "미리보기"] as const;
 
 const CATEGORIES = [
   ["CASUAL", "CASUAL"],
@@ -41,12 +44,14 @@ function Field({
   label,
   error,
   help,
+  optional,
   children,
 }: {
   id: string;
   label: string;
   error?: string;
   help?: string;
+  optional?: boolean;
   children: React.ReactNode;
 }) {
   const errorId = `${id}-error`;
@@ -60,16 +65,14 @@ function Field({
     : children;
   return (
     <div className="oa-field">
-      <label htmlFor={id}>{label}</label>
+      <label htmlFor={id}>
+        {label}{optional ? <span className="oa-field-optional" aria-hidden="true">선택</span> : null}
+      </label>
       {control}
       {help ? <p className="oa-field-help" id={helpId}>{help}</p> : null}
       {error ? <p className="oa-field-error" id={errorId} role="alert">{error}</p> : null}
     </div>
   );
-}
-
-function required(value: string, message: string) {
-  return value.trim() ? null : message;
 }
 
 function stepForField(field: string): number {
@@ -80,91 +83,101 @@ function stepForField(field: string): number {
   return 4;
 }
 
-function formatPreviewPrice(value: string): string {
-  const amount = Number(value.replaceAll(",", ""));
-  return value.trim() && Number.isFinite(amount) ? formatMoney(amount) : "—";
-}
-
-function validateStep(step: number, values: GatheringFormValues): FieldErrors {
-  const errors: FieldErrors = {};
-  if (step === 0) {
-    const title = required(values.title, "제목을 입력해 주세요.");
-    if (title) errors.title = title;
-    if (!values.category) errors.category = "카테고리를 선택해 주세요.";
-  }
-  if (step === 1) {
-    const date = required(values.date, "날짜를 선택해 주세요.");
-    const startTime = required(values.startTime, "시작 시간을 선택해 주세요.");
-    const place = required(values.place, "장소를 입력해 주세요.");
-    if (date) errors.date = date;
-    if (startTime) errors.startTime = startTime;
-    if (place) errors.place = place;
-    if (values.startTime && values.endTime && values.endTime <= values.startTime) {
-      errors.endTime = "종료 시간은 시작 시간보다 늦어야 합니다.";
-    }
-    for (const key of ["mapUrl"] as const) {
-      if (values[key]) {
-        try { new URL(values[key]); } catch { errors[key] = "올바른 URL을 입력해 주세요."; }
-      }
-    }
-  }
-  if (step === 2) {
-    const capacity = Number(values.capacity);
-    if (!Number.isInteger(capacity) || capacity < 1) errors.capacity = "1명 이상의 정원을 입력해 주세요.";
-  }
-  if (step === 3) {
-    if (values.costType === "INDIVIDUAL_PURCHASE") {
-      if (values.estimatedPrice && Number(values.estimatedPrice.replaceAll(",", "")) < 0) {
-        errors.estimatedPrice = "0 이상의 예상 가격을 입력해 주세요.";
-      }
-      if (values.purchaseUrl) {
-        try { new URL(values.purchaseUrl); } catch { errors.purchaseUrl = "올바른 구매 URL을 입력해 주세요."; }
-      }
-    }
-    if (values.costType === "HOST_COLLECT") {
-      if (!(Number(values.participationFee.replaceAll(",", "")) > 0)) errors.participationFee = "참가비를 입력해 주세요.";
-      const payment = required(values.paymentInfo, "입금 정보를 입력해 주세요.");
-      if (payment) errors.paymentInfo = payment;
-    }
-  }
-  if (step === 4) {
-    const description = required(values.description, "설명을 입력해 주세요.");
-    if (description) errors.description = description;
-  }
-  return errors;
-}
-
-function FormSectionTitle({ number, title }: { number: number; title: string }) {
-  return <legend><span>{String(number + 1).padStart(2, "0")}</span><strong>{title}</strong></legend>;
-}
-
-function Preview({ values, hostName }: { values: GatheringFormValues; hostName: string }) {
-  const people = String(values.capacity || 0).padStart(2, "0");
-  const date = values.date ? formatLongDate(`${values.date}T12:00:00+09:00`) : "—";
-  const cost = values.costType === "FREE"
-    ? "FREE"
-    : values.costType === "INDIVIDUAL_PURCHASE"
-      ? `INDIVIDUAL PURCHASE${values.estimatedPrice ? ` · ${formatPreviewPrice(values.estimatedPrice)}` : ""}`
-      : `${formatPreviewPrice(values.participationFee)} · HOST COLLECT`;
+function OptionalFields({
+  label,
+  initiallyOpen,
+  children,
+}: {
+  label: string;
+  initiallyOpen: boolean;
+  children: React.ReactNode;
+}) {
+  const [open, setOpen] = useState(initiallyOpen);
   return (
-    <div className="oa-preview" aria-live="polite">
-      <p className="oa-overline">06 / PREVIEW</p>
+    <details className="oa-proposal-options" open={open} onToggle={(event) => setOpen(event.currentTarget.open)}>
+      <summary>{label} <span className="oa-muted">OPTIONAL</span></summary>
+      <div className="oa-field-stack">{children}</div>
+    </details>
+  );
+}
+
+function Preview({
+  proposal,
+  hostName,
+  confirmedCount,
+  needsReview,
+}: {
+  proposal: CreateGatheringInput;
+  hostName: string;
+  confirmedCount: number;
+  needsReview: boolean;
+}) {
+  const { cost } = proposal;
+  return (
+    <div className="oa-preview">
       <div className="oa-preview-frame">
-        <div className="oa-row-between">
-          <span className="oa-overline">GATHERING / {values.category.replaceAll("_", " ")}</span>
-          <span className="oa-overline">OA / PROPOSAL</span>
-        </div>
-        <h2>{values.title}</h2>
+        <p className="oa-overline">GATHERING / {proposal.category.replaceAll("_", " ")}</p>
+        <h3 className="oa-preview-title">{proposal.title}</h3>
+        <dl className="oa-detail-logistics">
+          <div>
+            <dt className="oa-overline">WHEN</dt>
+            <dd className="oa-detail-date">
+              <time dateTime={proposal.startAt}>{formatLongDate(proposal.startAt)}</time>
+              <span>{formatTimeRange(proposal.startAt, proposal.endAt)}</span>
+            </dd>
+          </div>
+          <div>
+            <dt className="oa-overline">WHERE</dt>
+            <dd>
+              <span>{proposal.location}</span>
+              {proposal.meetingPoint ? <span className="oa-detail-meet">MEET · {proposal.meetingPoint}</span> : null}
+              {proposal.mapUrl ? <a className="oa-label" href={proposal.mapUrl} target="_blank" rel="noreferrer">MAP ↗</a> : null}
+            </dd>
+          </div>
+        </dl>
         <dl className="oa-info-grid">
-          <div className="oa-info-row"><dt>WHEN</dt><dd>{date}<br />{values.startTime}{values.endTime ? `—${values.endTime}` : ""}</dd></div>
-          <div className="oa-info-row"><dt>WHERE</dt><dd>{values.place}</dd></div>
-          {values.meetingPoint ? <div className="oa-info-row"><dt>MEET</dt><dd>{values.meetingPoint}</dd></div> : null}
-          <div className="oa-info-row"><dt>PEOPLE</dt><dd>00 / {people}</dd></div>
-          <div className="oa-info-row"><dt>COST</dt><dd>{cost}</dd></div>
+          <div className="oa-info-row">
+            <dt>PEOPLE</dt>
+            <dd>
+              {String(confirmedCount).padStart(2, "0")} / {String(proposal.capacity).padStart(2, "0")}
+              {proposal.waitlistEnabled ? <span className="oa-muted"> · 대기 신청 가능</span> : null}
+            </dd>
+          </div>
+          {proposal.recruitmentDeadline ? (
+            <div className="oa-info-row">
+              <dt>DEADLINE</dt>
+              <dd><time dateTime={proposal.recruitmentDeadline}>{formatLongDate(proposal.recruitmentDeadline)} · {formatTime(proposal.recruitmentDeadline)}</time></dd>
+            </div>
+          ) : null}
+          <div className="oa-info-row">
+            <dt>{cost.type === "INDIVIDUAL_PURCHASE" ? "TICKET" : "COST"}</dt>
+            <dd>
+              {cost.type === "FREE" ? "FREE" : null}
+              {cost.type === "INDIVIDUAL_PURCHASE" ? (
+                <>
+                  INDIVIDUAL PURCHASE{cost.estimatedPrice === null ? null : ` · ${formatMoney(cost.estimatedPrice)}`}
+                  {cost.purchaseUrl ? <><br /><a href={cost.purchaseUrl} target="_blank" rel="noreferrer">PURCHASE ↗</a></> : null}
+                  {cost.purchaseNote ? <><br />{cost.purchaseNote}</> : null}
+                </>
+              ) : null}
+              {cost.type === "HOST_COLLECT" ? (
+                <>
+                  {formatMoney(cost.participationFee)} · HOST COLLECT
+                  {cost.feeIncludes ? <><br />{cost.feeIncludes}</> : null}
+                </>
+              ) : null}
+            </dd>
+          </div>
+          {cost.type === "HOST_COLLECT" && cost.cancellationPolicy ? (
+            <div className="oa-info-row"><dt>CANCELLATION</dt><dd>{cost.cancellationPolicy}</dd></div>
+          ) : null}
           <div className="oa-info-row"><dt>HOST</dt><dd>{hostName}</dd></div>
         </dl>
-        <div className="oa-description"><p className="oa-overline">DESCRIPTION</p><p>{values.description}</p></div>
+        <div className="oa-description"><h4 className="oa-overline">DESCRIPTION</h4><p>{proposal.description}</p></div>
+        {proposal.bringItems ? <div className="oa-description"><h4 className="oa-overline">BRING</h4><p>{proposal.bringItems}</p></div> : null}
+        {proposal.notice ? <div className="oa-description"><h4 className="oa-overline">NOTICE</h4><p>{proposal.notice}</p></div> : null}
       </div>
+      {needsReview ? <p className="oa-field-help oa-preview-review">제출 후 운영진이 검토합니다. 승인되면 프로그램에 공개됩니다.</p> : null}
     </div>
   );
 }
@@ -229,10 +242,11 @@ export function GatheringCreateForm() {
   const [errors, setErrors] = useState<FieldErrors>({});
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  const [previewed, setPreviewed] = useState(false);
+  const [preview, setPreview] = useState<CreateGatheringInput | null>(null);
+  const submitInFlight = useRef(false);
   const headingRef = useRef<HTMLHeadingElement>(null);
-
-  const progress = useMemo(() => STEPS.map((label, index) => ({ label, active: index <= step })), [step]);
+  const stepHeadingId = useId();
+  const stepCountId = useId();
 
   function update<K extends keyof GatheringFormValues>(key: K, value: GatheringFormValues[K]) {
     setDraft((current) => {
@@ -240,65 +254,58 @@ export function GatheringCreateForm() {
       return { key: draftKey, values: { ...currentValues, [key]: value } };
     });
     setErrors((current) => ({ ...current, [key]: undefined }));
-    if (previewed) setPreviewed(false);
+    if (preview) setPreview(null);
   }
 
-  function goTo(next: number, field?: keyof GatheringFormValues) {
-    setStep(next);
+  function focusStep(field?: keyof GatheringFormValues) {
     requestAnimationFrame(() => {
       const fieldControl = field ? document.getElementById(field) : null;
+      const options = fieldControl?.closest("details");
+      if (options) options.open = true;
       (fieldControl ?? headingRef.current)?.focus();
     });
   }
 
+  function goTo(next: number, field?: keyof GatheringFormValues) {
+    setStep(next);
+    focusStep(field);
+  }
+
   function next() {
-    const stepErrors = validateStep(step, values);
-    if (Object.keys(stepErrors).length) {
-      setErrors(stepErrors);
-      const firstInvalidField = Object.keys(stepErrors)[0] as keyof GatheringFormValues;
-      requestAnimationFrame(() => document.getElementById(firstInvalidField)?.focus());
+    const validation = validateGatheringForm(values);
+    const issues = validation.issues.filter(({ field }) => step === 4 || stepForField(field) === step);
+    if (issues.length) {
+      const firstStep = Math.min(...issues.map(({ field }) => stepForField(field)));
+      const firstInvalidField = issues.find(({ field }) => stepForField(field) === firstStep)?.field as keyof GatheringFormValues | undefined;
+      const mapped: FieldErrors = {};
+      for (const { field, message } of issues) {
+        if (field in EMPTY_GATHERING_FORM) mapped[field as keyof GatheringFormValues] = message;
+      }
+      setErrors(mapped);
+      goTo(firstStep, firstInvalidField);
       return;
     }
+
+    setErrors({});
     if (step === 4) {
-      const validation = validateGatheringForm(values);
-      if (!validation.success) {
-        const mapped: FieldErrors = {};
-        for (const issue of validation.issues) {
-          if (issue.field in EMPTY_GATHERING_FORM) {
-            mapped[issue.field as keyof GatheringFormValues] = issue.message;
-          }
-        }
-        setErrors(mapped);
-        const firstStep = validation.issues.reduce(
-          (lowest, issue) => Math.min(lowest, stepForField(issue.field)),
-          4,
-        );
-        const firstInvalidField = Object.keys(mapped).find(
-          (field) => stepForField(field) === firstStep,
-        ) as keyof GatheringFormValues | undefined;
-        goTo(firstStep, firstInvalidField);
-        return;
-      }
-      setPreviewed(true);
+      if (!validation.success) return;
+      setPreview(validation.data);
     }
-    goTo(Math.min(step + 1, 5));
+    goTo(step + 1);
   }
 
   async function publishOrSave() {
-    if (!previewed || submitting || !currentUserId) return;
-    const validation = validateGatheringForm(values);
-    if (!validation.success) {
-      setSubmitError("입력 내용을 다시 확인해 주세요.");
-      setPreviewed(false);
-      goTo(0);
-      return;
-    }
+    if (!preview || submitInFlight.current || !currentUserId) return;
+    if (!editProgramId && !canSubmitGatheringProposal(proposalData?.host ?? null)) return;
+    if (editProgramId && !capabilities?.canEditProgram) return;
+
+    submitInFlight.current = true;
     setSubmitting(true);
     setSubmitError(null);
     try {
       if (!editProgramId) {
         const proposal = await repository.submitGatheringForApproval(
-          validation.data,
+          preview,
           currentUserId,
           new Date().toISOString(),
         );
@@ -309,7 +316,7 @@ export function GatheringCreateForm() {
       if (capabilities?.canSubmitForApproval) {
         const proposal = await repository.resubmitGatheringForApproval(
           editProgramId,
-          validation.data,
+          preview,
           currentUserId,
           new Date().toISOString(),
         );
@@ -319,7 +326,7 @@ export function GatheringCreateForm() {
 
       await repository.updateGathering(
         editProgramId,
-        validation.data,
+        preview,
         currentUserId,
         new Date().toISOString(),
       );
@@ -331,6 +338,7 @@ export function GatheringCreateForm() {
       }
     } catch (reason) {
       setSubmitError(reason instanceof Error ? reason.message : "Gathering 제안을 제출하지 못했습니다.");
+      submitInFlight.current = false;
       setSubmitting(false);
     }
   }
@@ -350,12 +358,23 @@ export function GatheringCreateForm() {
     );
   }
 
-  if (editProgramId && proposalLoading && !proposalError) {
-    return <LoadingState label="수정할 Proposal을 불러오는 중입니다." />;
+  if (sessionLoading || (proposalLoading && !proposalError)) {
+    return <LoadingState label="모임 제안 화면을 불러오는 중입니다." />;
   }
 
-  if (editProgramId && proposalError) {
+  if (proposalError) {
     return <ErrorState description={proposalError.message} onRetry={reloadProposal} />;
+  }
+
+  if (!editProgramId && !canSubmitGatheringProposal(proposalData?.host ?? null)) {
+    const isAdmin = proposalData?.host?.status === "ADMIN";
+    return (
+      <LockedState
+        title={isAdmin ? "ADMIN PROGRAMS" : "APPROVAL REQUIRED"}
+        description={isAdmin ? "운영진 계정의 프로그램 등록은 관리자 화면에서 진행해 주세요." : "멤버 승인이 완료되면 모임을 제안할 수 있습니다."}
+        action={<Link className="oa-label" href={isAdmin ? "/admin" : "/my"}>{isAdmin ? "ADMIN →" : "MY →"}</Link>}
+      />
+    );
   }
 
   if (editProgramId && !proposalData?.snapshot) {
@@ -381,7 +400,7 @@ export function GatheringCreateForm() {
   }
 
   return (
-    <form onSubmit={submit} noValidate>
+    <form className="oa-proposal-form" onSubmit={submit} noValidate>
       {proposalData?.approval?.status === "CHANGES_REQUESTED" ? (
         <div className="oa-flash" role="status">
           <strong>NEEDS REVISION</strong>
@@ -396,25 +415,27 @@ export function GatheringCreateForm() {
           일정·장소·핵심 비용 변경은 재승인되며, 운영 정보 변경은 바로 반영됩니다.
         </div>
       ) : null}
-      <ol className="oa-form-progress" aria-label={`Step ${step + 1} of 6`}>
-        {progress.map((item, index) => (
-          <li key={item.label} data-active={item.active} aria-current={index === step ? "step" : undefined}>
-            <span>{String(index + 1).padStart(2, "0")}</span>
-            <span className="oa-visually-hidden">{item.label}</span>
+      <div className="oa-proposal-step">
+        <h2 ref={headingRef} className="oa-proposal-step__title" id={stepHeadingId} tabIndex={-1} aria-describedby={stepCountId}>
+          {STEPS[step]}
+        </h2>
+        <p className="oa-proposal-step__count oa-overline" id={stepCountId}>
+          STEP {step + 1} / {STEPS.length}
+        </p>
+      </div>
+      <ol className="oa-form-progress" aria-label="모임 제안 단계">
+        {STEPS.map((label, index) => (
+          <li key={label} data-active={index <= step} aria-current={index === step ? "step" : undefined}>
+            <span className="oa-visually-hidden">{label}</span>
           </li>
         ))}
       </ol>
 
-      <h2 ref={headingRef} className="oa-visually-hidden" tabIndex={-1}>
-        Step {step + 1}: {STEPS[step]}
-      </h2>
-
       {step === 0 ? (
-        <fieldset className="oa-form-section">
-          <FormSectionTitle number={0} title="WHAT" />
+        <fieldset className="oa-form-section" aria-labelledby={stepHeadingId}>
           <div className="oa-field-stack">
             <Field id="title" label="TITLE" error={errors.title}>
-              <input id="title" name="title" value={values.title} onChange={(e) => update("title", e.target.value)} aria-invalid={Boolean(errors.title)} aria-describedby={errors.title ? "title-error" : undefined} autoFocus required />
+              <input id="title" name="title" value={values.title} onChange={(e) => update("title", e.target.value)} placeholder="예: 성수 건축 산책" required />
             </Field>
             <Field id="category" label="CATEGORY" error={errors.category}>
               <select id="category" name="category" value={values.category} onChange={(e) => update("category", e.target.value as GatheringFormValues["category"])} required>
@@ -427,38 +448,41 @@ export function GatheringCreateForm() {
       ) : null}
 
       {step === 1 ? (
-        <fieldset className="oa-form-section">
-          <FormSectionTitle number={1} title="WHEN & WHERE" />
+        <fieldset className="oa-form-section" aria-labelledby={stepHeadingId}>
           <div className="oa-field-stack">
-            <Field id="date" label="DATE" error={errors.date}><input id="date" type="date" value={values.date} onChange={(e) => update("date", e.target.value)} aria-invalid={Boolean(errors.date)} required /></Field>
-            <div className="oa-field-grid">
-              <Field id="startTime" label="START TIME" error={errors.startTime}><input id="startTime" type="time" value={values.startTime} onChange={(e) => update("startTime", e.target.value)} required /></Field>
-              <Field id="endTime" label="END TIME" error={errors.endTime} help="OPTIONAL"><input id="endTime" type="time" value={values.endTime} onChange={(e) => update("endTime", e.target.value)} /></Field>
+            <div className="oa-proposal-schedule">
+              <Field id="date" label="DATE" error={errors.date} help="서울 시간 기준"><input id="date" type="date" value={values.date} onChange={(e) => update("date", e.target.value)} required /></Field>
+              <div className="oa-field-grid">
+                <Field id="startTime" label="START TIME" error={errors.startTime}><input id="startTime" type="time" value={values.startTime} onChange={(e) => update("startTime", e.target.value)} required /></Field>
+                <Field id="endTime" label="END TIME" error={errors.endTime} optional><input id="endTime" type="time" value={values.endTime} onChange={(e) => update("endTime", e.target.value)} /></Field>
+              </div>
             </div>
-            <Field id="place" label="PLACE" error={errors.place}><input id="place" value={values.place} onChange={(e) => update("place", e.target.value)} required /></Field>
+            <Field id="place" label="PLACE" error={errors.place}><input id="place" value={values.place} onChange={(e) => update("place", e.target.value)} placeholder="장소 이름 또는 주소" required /></Field>
             <Field id="meetingPoint" label="MEETING POINT" help="실제 장소와 집결 지점을 분리해 입력합니다."><input id="meetingPoint" value={values.meetingPoint} onChange={(e) => update("meetingPoint", e.target.value)} placeholder="예: 1층 로비" /></Field>
-            <Field id="mapUrl" label="MAP LINK" error={errors.mapUrl} help="OPTIONAL"><input id="mapUrl" type="url" value={values.mapUrl} onChange={(e) => update("mapUrl", e.target.value)} /></Field>
+            <OptionalFields label="MAP LINK" initiallyOpen={Boolean(values.mapUrl || errors.mapUrl)}>
+              <Field id="mapUrl" label="MAP LINK" error={errors.mapUrl}><input id="mapUrl" type="url" value={values.mapUrl} onChange={(e) => update("mapUrl", e.target.value)} /></Field>
+            </OptionalFields>
           </div>
         </fieldset>
       ) : null}
 
       {step === 2 ? (
-        <fieldset className="oa-form-section">
-          <FormSectionTitle number={2} title="PEOPLE" />
+        <fieldset className="oa-form-section" aria-labelledby={stepHeadingId}>
           <div className="oa-field-stack">
             <Field id="capacity" label="CAPACITY" error={errors.capacity}><input id="capacity" type="number" min="1" step="1" inputMode="numeric" value={values.capacity} onChange={(e) => update("capacity", e.target.value)} required /></Field>
-            <Field id="recruitmentDeadline" label="REGISTRATION DEADLINE" error={errors.recruitmentDeadline} help="OPTIONAL"><input id="recruitmentDeadline" type="datetime-local" value={values.recruitmentDeadline} onChange={(e) => update("recruitmentDeadline", e.target.value)} /></Field>
-            <label className="oa-choice">
+            <label className="oa-choice oa-choice--waitlist">
               <input type="checkbox" checked={values.waitlistEnabled} onChange={(e) => update("waitlistEnabled", e.target.checked)} />
               <span>WAITLIST</span><small>{values.waitlistEnabled ? "ON" : "OFF"}</small>
             </label>
+            <OptionalFields label="REGISTRATION DEADLINE" initiallyOpen={Boolean(values.recruitmentDeadline || errors.recruitmentDeadline)}>
+              <Field id="recruitmentDeadline" label="REGISTRATION DEADLINE" error={errors.recruitmentDeadline}><input id="recruitmentDeadline" type="datetime-local" value={values.recruitmentDeadline} onChange={(e) => update("recruitmentDeadline", e.target.value)} /></Field>
+            </OptionalFields>
           </div>
         </fieldset>
       ) : null}
 
       {step === 3 ? (
-        <fieldset className="oa-form-section">
-          <FormSectionTitle number={3} title="COST" />
+        <fieldset className="oa-form-section" aria-labelledby={stepHeadingId}>
           <fieldset className="oa-fieldset">
             <legend>COST</legend>
             <div className="oa-choice-grid">
@@ -492,28 +516,36 @@ export function GatheringCreateForm() {
       ) : null}
 
       {step === 4 ? (
-        <fieldset className="oa-form-section">
-          <FormSectionTitle number={4} title="DETAILS" />
+        <fieldset className="oa-form-section" aria-labelledby={stepHeadingId}>
           <div className="oa-field-stack">
-            <Field id="description" label="DESCRIPTION" error={errors.description}><textarea id="description" value={values.description} onChange={(e) => update("description", e.target.value)} required /></Field>
-            <Field id="bringItems" label="BRING ITEMS" help="OPTIONAL"><textarea id="bringItems" value={values.bringItems} onChange={(e) => update("bringItems", e.target.value)} /></Field>
-            <Field id="notice" label="NOTICE" help="OPTIONAL"><textarea id="notice" value={values.notice} onChange={(e) => update("notice", e.target.value)} /></Field>
+            <Field id="description" label="DESCRIPTION" error={errors.description}><textarea id="description" value={values.description} onChange={(e) => update("description", e.target.value)} placeholder="함께 무엇을 하는지 알려주세요." required /></Field>
+            <OptionalFields label="BRING ITEMS / NOTICE" initiallyOpen={Boolean(values.bringItems || values.notice)}>
+              <Field id="bringItems" label="BRING ITEMS"><textarea id="bringItems" value={values.bringItems} onChange={(e) => update("bringItems", e.target.value)} /></Field>
+              <Field id="notice" label="NOTICE"><textarea id="notice" value={values.notice} onChange={(e) => update("notice", e.target.value)} /></Field>
+            </OptionalFields>
           </div>
         </fieldset>
       ) : null}
 
-      {step === 5 ? <Preview values={values} hostName={proposalData?.host?.name ?? "CURRENT MEMBER"} /> : null}
+      {step === 5 && preview ? (
+        <Preview
+          proposal={preview}
+          hostName={proposalData?.snapshot?.host?.name ?? proposalData?.host?.name ?? "CURRENT MEMBER"}
+          confirmedCount={proposalData?.snapshot?.participantCounts.confirmed ?? 0}
+          needsReview={!editProgramId || Boolean(capabilities?.canSubmitForApproval)}
+        />
+      ) : null}
 
       {submitError ? <p className="oa-flash" role="alert">{submitError}</p> : null}
-      <div className={`oa-form-actions ${step === 0 ? "oa-form-actions--single" : ""}`}>
-        {step > 0 ? <button className="oa-secondary-button" type="button" onClick={() => goTo(step - 1)}>{step === 5 ? "EDIT" : "BACK"}</button> : null}
+      <div className={`oa-form-actions oa-proposal-actions${step === 0 ? " oa-form-actions--single" : ""}`}>
+        {step > 0 ? <button className="oa-secondary-button" type="button" onClick={() => goTo(step - 1)} disabled={submitting}>{step === 5 ? "EDIT" : "BACK"}</button> : null}
         {step < 5 ? <button className="oa-primary-button" type="submit">{step === 4 ? "PREVIEW" : "NEXT"}</button> : null}
         {step === 5 ? (
           <button
             className="oa-primary-button"
             type="button"
             onClick={() => void publishOrSave()}
-            disabled={!previewed || submitting || sessionLoading || !currentUserId}
+            disabled={!preview || submitting || !currentUserId}
           >
             {submitting
               ? "SAVING…"

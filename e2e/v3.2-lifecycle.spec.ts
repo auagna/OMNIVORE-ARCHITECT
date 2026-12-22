@@ -38,11 +38,11 @@ async function useMockUser(page: Page, userId: string): Promise<void> {
   );
 }
 
-async function joinProgram(page: Page, programId: string): Promise<void> {
+async function joinProgram(page: Page, programId: string, waitlist = false): Promise<void> {
   await page.goto(`/program/${programId}`);
-  await page.getByRole("button", { name: /^JOIN(?:\s*→)?$/i }).click();
+  await page.getByRole("button", { name: waitlist ? /^JOIN WAITLIST/i : /^JOIN(?:\s*→)?$/i }).click();
   const dialog = page.getByRole("dialog");
-  await dialog.getByRole("button", { name: /^CONFIRM JOIN$/i }).click();
+  await dialog.getByRole("button", { name: waitlist ? /^CONFIRM WAITLIST$/i : /^CONFIRM JOIN$/i }).click();
   await expect(page).toHaveURL(new RegExp(`/my\\?joined=${programId}`));
 }
 
@@ -91,7 +91,7 @@ test.describe("v3.2 lifecycle state matrix", () => {
       .getByRole("dialog")
       .getByRole("button", { name: /^CANCEL PARTICIPATION$/i })
       .click();
-    await expect(page.getByRole("status")).toContainText("참여가 취소되었습니다");
+    await expect(page.getByRole("status").filter({ hasText: "참여가 취소되었습니다" })).toBeVisible();
     await expect(page.getByText(/^READ ONLY$/i)).toBeVisible();
     await expect(page.getByText("참가 후 확인하는 운영 대화입니다.", { exact: true })).toBeVisible();
     await expect(page.getByLabel(/^MESSAGE$/i)).toHaveCount(0);
@@ -113,8 +113,8 @@ test.describe("v3.2 lifecycle state matrix", () => {
 
     await page.goto(`/program/${EXHIBITION_ID}`);
     await expect(page.getByText(/^FULL$/i)).toBeVisible();
-    await joinProgram(page, EXHIBITION_ID);
-    await expect(page).toHaveURL(new RegExp(`status=waitlist`));
+    await joinProgram(page, EXHIBITION_ID, true);
+    await expect(page).toHaveURL(/status=waitlist/);
 
     await page.goto(`/program/${EXHIBITION_ID}?tab=talk`);
     await expect(page.getByText(/PARTICIPATION\s*\/\s*WAITLIST/i)).toBeVisible();
@@ -146,7 +146,7 @@ test.describe("v3.2 lifecycle state matrix", () => {
       .filter({ hasText: "입장권은 각자 미리 구매하면 될까요?" })
       .getByRole("button", { name: /^REPLY/i })
       .click();
-    await expect(page.getByRole("status")).toContainText("REPLY");
+    await expect(page.getByRole("status").filter({ hasText: "REPLY" })).toBeVisible();
     await page.getByLabel(/^MESSAGE$/i).fill("네, 각자 예매 후 집결 장소에서 만나면 됩니다.");
     await page.getByRole("button", { name: /^POST CHAT/i }).click();
     const reply = page
@@ -162,7 +162,7 @@ test.describe("v3.2 lifecycle state matrix", () => {
       .locator('.oa-talk-message[data-pinned="true"]')
       .filter({ hasText: "집결 장소는 1층 로비입니다." });
     await expect(notice).toContainText("PINNED NOTICE");
-    await expect(page.locator(".oa-talk-message").first()).toContainText("집결 장소는 1층 로비입니다.");
+    await expect(page.locator(".oa-talk-message").first()).toHaveAttribute("data-pinned", "true");
 
     await useMockUser(page, "user-admin");
     await page.goto(`/program/${EXHIBITION_ID}?tab=talk`);

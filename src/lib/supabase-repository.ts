@@ -1,8 +1,18 @@
 import type {
   RealtimeChannel,
+  StorageApiError,
   SupabaseClient,
 } from "@supabase/supabase-js";
 
+import {
+  optimizeProfileAvatar,
+  PROFILE_AVATAR_CONTENT_TYPE,
+} from "../features/members/profile-avatar-image";
+import { normalizeProfileInput } from "../features/members/profile-input";
+import {
+  getMyParticipationCalendarEntries,
+  normalizePersonalReview,
+} from "../features/members/personal-program-review";
 import {
   buildProgramSnapshot,
   getParticipantCounts,
@@ -36,9 +46,11 @@ import type {
   ISODateTime,
   JoinOutcome,
   MemberDirectoryEntry,
+  MyParticipationCalendarEntry,
   PageContent,
   PageContentKey,
   Participation,
+  PersonalProgramReview,
   Program,
   ProgramActivity,
   ProgramApproval,
@@ -53,6 +65,7 @@ import type {
   ProgramStatus,
   RecordMaterial,
   UpdatePageContentInput,
+  UpdateProfileInput,
   User,
 } from "../types";
 import type {
@@ -63,6 +76,7 @@ import type {
   Json,
   PageContentRow,
   ParticipationRow,
+  PersonalProgramReviewRow,
   ProgramActivityRow,
   ProgramApprovalRow,
   ProgramMessageRow,
@@ -80,12 +94,26 @@ import {
   type OARepository,
   type RepositorySnapshot,
 } from "./repositories/contracts";
+import { getMonthRange } from "./format";
 import {
   mapHostParticipantReadRow,
   mapSafeMemberRow,
 } from "./supabase-mappers";
 
 type Listener = () => void;
+
+const MEMBER_AVATAR_BUCKET = "member-avatars";
+const MEMBER_AVATAR_SIGNED_URL_SECONDS = 3600;
+const MEMBER_AVATAR_URL_REFRESH_MARGIN_MS = 300_000;
+
+function isMissingProfileImage(error: StorageApiError | Error): boolean {
+  const code = "code" in error ? error.code : null;
+  const isNotFound = ("status" in error && error.status === 404) ||
+    ("statusCode" in error && error.statusCode === "404");
+  return code === "NoSuchBucket" || code === "NoSuchKey" || (
+    isNotFound && /^(?:object|bucket) not found\.?$/i.test(error.message.trim())
+  );
+}
 
 interface TalkSubscription {
   channel: RealtimeChannel | null;
@@ -273,6 +301,9 @@ function mapUserRow(row: UserRow): User {
   return {
     id: row.id,
     name: row.name,
+    givenName: row.given_name ?? null,
+    familyName: row.family_name ?? null,
+    socialId: row.social_id ?? null,
     email: row.email,
     // Media URL resolution belongs to the Media repository/pipeline. Never
     // synthesize a storage URL from a potentially private bucket here.
@@ -282,6 +313,15 @@ function mapUserRow(row: UserRow): User {
     interests: row.interests,
     status: row.status,
     createdAt: row.created_at,
+  };
+}
+
+function mapPersonalReviewRow(row: PersonalProgramReviewRow): PersonalProgramReview {
+  return {
+    programId: row.program_id,
+    userId: row.user_id,
+    body: row.body,
+    updatedAt: row.updated_at,
   };
 }
 
@@ -685,6 +725,12 @@ export class SupabaseOARepository implements OARepository {
   private readonly talkSubscriptions = new Map<string, TalkSubscription>();
   private revision = 0;
   private readonly serverSnapshot = EMPTY_SNAPSHOT;
+  private profileImageCache: {
+    userId: string;
+    url: string;
+    refreshAt: number;
+  } | null = null;
+  private profileImageVersion = 0;
 
   constructor(private readonly client: SupabaseClient<Database>) {}
 
@@ -1599,6 +1645,184 @@ export class SupabaseOARepository implements OARepository {
     return response.data ? mapUserRow(response.data) : null;
   }
 
+  async getProfileImage(userId: string): Promise<string | null> {
+    await this.assertOwnProfile(userId);
+    const cached = this.profileImageCache;
+    if (cached?.userId === userId && cached.refreshAt > Date.now()) return cached.url;
+
+    const version = this.profileImageVersion;
+    const startedAt = Date.now();
+    const response = await this.client.storage
+      .from(MEMBER_AVATAR_BUCKET)
+      .createSignedUrl(`${userId}/avatar.jpg`, MEMBER_AVATAR_SIGNED_URL_SECONDS);
+
+    if (version !== this.profileImageVersion) return this.getProfileImage(userId);
+    if (response.error) {
+      if (isMissingProfileImage(response.error)) return null;
+      throw new SupabaseRepositoryError(
+        "QUERY_FAILED",
+        "getProfileImage",
+        "프로필 사진을 불러오지 못했습니다.",
+        response.error.statusCode ?? null,
+      );
+    }
+
+    const url = new URL(response.data.signedUrl);
+    if (version > 0) url.searchParams.set("cacheNonce", String(version));
+    const imageUrl = url.toString();
+    this.profileImageCache = {
+      userId,
+      url: imageUrl,
+      refreshAt: startedAt + MEMBER_AVATAR_SIGNED_URL_SECONDS * 1000 - MEMBER_AVATAR_URL_REFRESH_MARGIN_MS,
+    };
+    return imageUrl;
+  }
+
+  async updateProfileImage(userId: string, file: File): Promise<void> {
+    await this.assertOwnProfile(userId);
+    const photo = await optimizeProfileAvatar(file).catch((error: unknown) => {
+      throw new RepositoryError(
+        "VALIDATION",
+        error instanceof Error ? error.message : "다른 사진을 선택해 주세요.",
+      );
+    });
+
+    await this.assertOwnProfile(userId);
+    const response = await this.client.storage
+      .from(MEMBER_AVATAR_BUCKET)
+      .upload(`${userId}/avatar.jpg`, photo, {
+        contentType: PROFILE_AVATAR_CONTENT_TYPE,
+        cacheControl: "0",
+        upsert: true,
+      });
+    if (response.error) {
+      throw new SupabaseRepositoryError(
+        "QUERY_FAILED",
+        "updateProfileImage",
+        "프로필 사진을 저장하지 못했습니다.",
+        response.error.statusCode ?? null,
+      );
+    }
+
+    this.profileImageCache = null;
+    this.profileImageVersion = Math.max(this.profileImageVersion + 1, Date.now());
+    this.invalidate();
+  }
+
+  async updateProfile(userId: string, input: UpdateProfileInput): Promise<User> {
+    const profile = normalizeProfileInput(input);
+    const token = await this.ownProfileAccessToken(userId);
+
+    const response = await this.client.rpc("update_own_profile", {
+      p_given_name: profile.givenName,
+      p_family_name: profile.familyName,
+      p_bio: profile.bio,
+      p_social_id: profile.socialId,
+    }).setHeader("Authorization", `Bearer ${token}`);
+    if (response.error) throwRepositoryFailure("update_own_profile", response.error);
+    const result: UserRow | UserRow[] = response.data;
+    const row = Array.isArray(result) ? result[0] : result;
+    if (!row || row.id !== userId) {
+      throw new SupabaseRepositoryError(
+        "INVALID_SERVER_DATA",
+        "update_own_profile",
+        "수정한 프로필을 확인할 수 없습니다.",
+      );
+    }
+
+    this.invalidate();
+    return mapUserRow(row);
+  }
+
+  async listMyParticipationCalendar(
+    userId: string,
+    month: string,
+    now: ISODateTime = new Date().toISOString(),
+  ): Promise<MyParticipationCalendarEntry[]> {
+    await this.assertOwnProfile(userId);
+    const { from, to } = getMonthRange(month);
+    const participationResponse = await this.client
+      .from("participations")
+      .select("*")
+      .eq("user_id", userId)
+      .eq("status", "CONFIRMED");
+    if (participationResponse.error) {
+      throwRepositoryFailure("listMyParticipationCalendar", participationResponse.error);
+    }
+    const participations = participationResponse.data.map(mapParticipationRow);
+    if (participations.length === 0) return [];
+
+    const programResponse = await this.client
+      .from("programs")
+      .select("id")
+      .in("id", participations.map((item) => item.programId))
+      .in("status", ["OPEN", "CLOSED", "COMPLETED"])
+      .gte("start_at", from)
+      .lt("start_at", to);
+    if (programResponse.error) {
+      throwRepositoryFailure("listMyParticipationCalendar", programResponse.error);
+    }
+    const publishedPrograms = await Promise.all(programResponse.data.map(async (program) => {
+      const response = await this.client.rpc("program_has_published_version", { p_program_id: program.id });
+      if (response.error) throwRepositoryFailure("program_has_published_version", response.error);
+      return response.data ? program.id : null;
+    }));
+    const programIds = publishedPrograms.filter((id): id is string => id !== null);
+    if (programIds.length === 0) return [];
+
+    const [model, reviewResponse] = await Promise.all([
+      this.loadVisibleModel(programIds),
+      this.client.from("personal_program_reviews")
+        .select("program_id, user_id, body, updated_at")
+        .eq("user_id", userId)
+        .in("program_id", programIds),
+    ]);
+    if (reviewResponse.error) {
+      throwRepositoryFailure("listMyParticipationCalendar", reviewResponse.error);
+    }
+    const snapshots = model.programs.map((program) => buildProgramSnapshot(
+      program,
+      model.users,
+      model.participations,
+      model.records,
+      now,
+    ));
+    return getMyParticipationCalendarEntries(
+      this.withAggregateCounts(snapshots, model, now),
+      model.participations,
+      reviewResponse.data.map(mapPersonalReviewRow),
+      userId,
+      month,
+      now,
+    );
+  }
+
+  async savePersonalProgramReview(
+    programId: string,
+    userId: string,
+    body: string,
+  ): Promise<PersonalProgramReview> {
+    const normalized = normalizePersonalReview(body);
+    const token = await this.ownProfileAccessToken(userId);
+    const response = await this.client.rpc("save_own_program_review", {
+      p_program_id: programId,
+      p_body: normalized,
+    }).setHeader("Authorization", `Bearer ${token}`);
+    if (response.error) throwRepositoryFailure("save_own_program_review", response.error);
+    const result: PersonalProgramReviewRow | PersonalProgramReviewRow[] = response.data;
+    const row = Array.isArray(result) ? result[0] : result;
+    if (!row || row.program_id !== programId || row.user_id !== userId) {
+      throw new SupabaseRepositoryError(
+        "INVALID_SERVER_DATA",
+        "save_own_program_review",
+        "저장한 개인 후기를 확인할 수 없습니다.",
+      );
+    }
+
+    this.invalidate();
+    return mapPersonalReviewRow(row);
+  }
+
   async listUsers(viewerId: string): Promise<User[]> {
     void viewerId;
     await this.currentUserId();
@@ -1644,8 +1868,31 @@ export class SupabaseOARepository implements OARepository {
     }));
   }
 
-  private async currentUserId(): Promise<string> {
-    const response = await this.client.auth.getUser();
+  private async assertOwnProfile(userId: string, accessToken?: string): Promise<void> {
+    try {
+      const actorId = await this.currentUserId(accessToken);
+      if (actorId !== userId) {
+        throw new RepositoryError("FORBIDDEN", "본인의 프로필만 관리할 수 있습니다.");
+      }
+      if (this.profileImageCache?.userId !== actorId) this.profileImageCache = null;
+    } catch (error) {
+      this.profileImageCache = null;
+      throw error;
+    }
+  }
+
+  private async ownProfileAccessToken(userId: string): Promise<string> {
+    const { data } = await this.client.auth.getSession();
+    const token = data.session?.access_token;
+    if (!token) throw new RepositoryError("UNAUTHORIZED", "로그인이 필요합니다.");
+
+    // Pin own-profile writes to the same verified identity if the account changes mid-request.
+    await this.assertOwnProfile(userId, token);
+    return token;
+  }
+
+  private async currentUserId(accessToken?: string): Promise<string> {
+    const response = await (accessToken ? this.client.auth.getUser(accessToken) : this.client.auth.getUser());
     if (response.error || !response.data.user) {
       throw new RepositoryError("UNAUTHORIZED", "로그인이 필요합니다.");
     }

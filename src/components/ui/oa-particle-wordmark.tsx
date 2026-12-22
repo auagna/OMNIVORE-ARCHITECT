@@ -126,8 +126,6 @@ function mountParticleScene(root: HTMLElement, canvas: HTMLCanvasElement): () =>
     const devicePixelRatio = Math.min(window.devicePixelRatio || 1, MAX_DEVICE_PIXEL_RATIO);
     canvas.width = Math.round(width * devicePixelRatio);
     canvas.height = Math.round(height * devicePixelRatio);
-    canvas.style.width = `${width}px`;
-    canvas.style.height = `${height}px`;
 
     const sampleCanvas = document.createElement("canvas");
     sampleCanvas.width = width;

@@ -21,6 +21,8 @@ const expectedMigrations = [
   "20260831020000_seed_default_seasons.sql",
   "20260831030000_seed_default_page_content.sql",
   "20260831040000_reaction_security_hardening.sql",
+  "20260831050000_member_profiles.sql",
+  "20260831060000_personal_program_reviews.sql",
 ] as const;
 
 const legacyCopies = [

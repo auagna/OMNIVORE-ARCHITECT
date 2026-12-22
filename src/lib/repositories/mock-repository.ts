@@ -1,11 +1,19 @@
 import { MOCK_REPOSITORY_STORAGE_KEY, MOCK_SCHEMA_VERSION } from "../../constants";
 import { validateCreateGatheringInput } from "../../features/gathering/model";
 import {
+  canSavePersonalProgramReview,
+  getMyParticipationCalendarEntries,
+  normalizePersonalReview,
+} from "../../features/members/personal-program-review";
+import { optimizeProfileAvatar } from "../../features/members/profile-avatar-image";
+import { normalizeProfileInput } from "../../features/members/profile-input";
+import {
   isMessageReactionEmoji,
   type MessageReactionChangeListener,
   type MessageReactionEmoji,
   type MessageReactionSnapshot,
 } from "../../features/conversation/reactions";
+import { approvalAllowsPublishedOperation } from "../../features/programs/domain";
 import {
   buildProgramSnapshot,
   classifyGatheringChanges,
@@ -19,6 +27,7 @@ import {
   selectMyUpcoming,
   selectPrograms,
 } from "../../features/programs/model";
+import { mockAuthRepository } from "../auth/mock-auth";
 import {
   canManageProgram,
   canReactToProgramMessage,
@@ -46,10 +55,12 @@ import type {
   ISODateTime,
   JoinOutcome,
   MemberDirectoryEntry,
+  MyParticipationCalendarEntry,
   PageContent,
   PageContentKey,
   Participation,
   PaymentStatus,
+  PersonalProgramReview,
   Program,
   ProgramActivity,
   ProgramActivityType,
@@ -64,6 +75,7 @@ import type {
   ProgramStatus,
   RecordMaterial,
   UpdatePageContentInput,
+  UpdateProfileInput,
   User,
 } from "../../types";
 import type { MockRepositoryState, OARepository } from "./contracts";
@@ -1990,6 +2002,136 @@ export class BrowserMockRepository implements OARepository {
   async getUserById(userId: string): Promise<User | null> {
     const user = this.state.users.find((candidate) => candidate.id === userId);
     return user ? clone(user) : null;
+  }
+
+  async getProfileImage(userId: string): Promise<string | null> {
+    await this.assertOwnProfile(userId);
+    return this.state.users.find((user) => user.id === userId)?.imageUrl ?? null;
+  }
+
+  async updateProfileImage(userId: string, file: File): Promise<void> {
+    await this.assertOwnProfile(userId);
+    const photo = await optimizeProfileAvatar(file).catch((error: unknown) => {
+      throw new RepositoryError(
+        "VALIDATION",
+        error instanceof Error ? error.message : "다른 사진을 선택해 주세요.",
+      );
+    });
+    const imageUrl = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        if (typeof reader.result === "string") resolve(reader.result);
+        else reject(new Error("프로필 사진을 읽을 수 없습니다."));
+      };
+      reader.onerror = () => reject(new Error("프로필 사진을 읽을 수 없습니다."));
+      reader.readAsDataURL(photo);
+    });
+
+    await this.assertOwnProfile(userId);
+    this.saveOwnProfile(userId, { imageUrl });
+  }
+
+  async updateProfile(userId: string, input: UpdateProfileInput): Promise<User> {
+    await this.assertOwnProfile(userId);
+    const profile = normalizeProfileInput(input);
+    const name = profile.familyName ? `${profile.familyName} ${profile.givenName}` : profile.givenName;
+    return this.saveOwnProfile(userId, { ...profile, name });
+  }
+
+  async listMyParticipationCalendar(
+    userId: string,
+    month: string,
+    now: ISODateTime = new Date().toISOString(),
+  ): Promise<MyParticipationCalendarEntry[]> {
+    await this.assertOwnProfile(userId);
+    const state = this.state;
+    const joinedProgramIds = new Set(state.participations
+      .filter((item) => item.userId === userId && item.status === "CONFIRMED")
+      .map((item) => item.programId));
+    const approvalsByProgram = new Map(state.approvals.map((approval) => [approval.programId, approval]));
+    const snapshots = state.programs
+      .filter((program) => joinedProgramIds.has(program.id) &&
+        approvalAllowsPublishedOperation(approvalsByProgram.get(program.id) ?? null))
+      .map((program) => buildProgramSnapshot(
+        program,
+        state.users,
+        state.participations,
+        state.records,
+        now,
+      ));
+    return clone(getMyParticipationCalendarEntries(
+      snapshots,
+      state.participations,
+      state.personalProgramReviews ?? [],
+      userId,
+      month,
+      now,
+    ));
+  }
+
+  async savePersonalProgramReview(
+    programId: string,
+    userId: string,
+    body: string,
+    now: ISODateTime = new Date().toISOString(),
+  ): Promise<PersonalProgramReview> {
+    await this.assertOwnProfile(userId);
+    const normalized = normalizePersonalReview(body);
+    const state = this.state;
+    const user = state.users.find((candidate) => candidate.id === userId) ?? null;
+    if (!isActiveUser(user)) {
+      throw new RepositoryError("FORBIDDEN", "활성 Member만 후기를 남길 수 있습니다.");
+    }
+    const program = state.programs.find((candidate) => candidate.id === programId);
+    const approval = state.approvals.find((candidate) => candidate.programId === programId) ?? null;
+    if (!program || program.status === "DRAFT" ||
+        !approvalAllowsPublishedOperation(approval)) {
+      throw new RepositoryError("NOT_FOUND", "프로그램을 찾을 수 없습니다.");
+    }
+    const confirmed = state.participations.some((item) =>
+      item.programId === programId && item.userId === userId && item.status === "CONFIRMED",
+    );
+    if (!confirmed) {
+      throw new RepositoryError("FORBIDDEN", "참여가 확정된 프로그램만 후기를 남길 수 있습니다.");
+    }
+    const snapshot = buildProgramSnapshot(program, state.users, state.participations, state.records, now);
+    if (!canSavePersonalProgramReview(snapshot, confirmed, now)) {
+      throw new RepositoryError("INVALID_TRANSITION", "마친 프로그램에만 후기를 남길 수 있습니다.");
+    }
+
+    const next = clone(state);
+    const review = { programId, userId, body: normalized, updatedAt: now };
+    next.personalProgramReviews = [
+      ...(next.personalProgramReviews ?? []).filter((item) =>
+        item.programId !== programId || item.userId !== userId,
+      ),
+      review,
+    ];
+    this.commit(next);
+    return clone(review);
+  }
+
+  private async assertOwnProfile(userId: string): Promise<void> {
+    const actorId = await mockAuthRepository.getCurrentUserId();
+    if (!actorId) throw new RepositoryError("UNAUTHORIZED", "로그인이 필요합니다.");
+    if (actorId !== userId) {
+      throw new RepositoryError("FORBIDDEN", "본인의 프로필만 관리할 수 있습니다.");
+    }
+    if (!this.state.users.some((user) => user.id === userId)) {
+      throw new RepositoryError("NOT_FOUND", "프로필을 찾을 수 없습니다.");
+    }
+  }
+
+  private saveOwnProfile(
+    userId: string,
+    changes: Partial<Pick<User, "name" | "givenName" | "familyName" | "bio" | "socialId" | "imageUrl">>,
+  ): User {
+    const next = clone(this.state);
+    const user = next.users.find((candidate) => candidate.id === userId);
+    if (!user) throw new RepositoryError("NOT_FOUND", "프로필을 찾을 수 없습니다.");
+    Object.assign(user, changes);
+    this.commit(next);
+    return clone(user);
   }
 
   async listUsers(viewerId: string): Promise<User[]> {

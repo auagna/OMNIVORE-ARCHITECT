@@ -10,7 +10,9 @@ export interface ConfirmationDialogProps {
   confirmLabel: string;
   cancelLabel?: string;
   danger?: boolean;
+  placement?: "center" | "bottom";
   pending?: boolean;
+  error?: string | null;
   onCancel: () => void;
   onConfirm: () => void;
 }
@@ -23,7 +25,9 @@ export function ConfirmationDialog({
   confirmLabel,
   cancelLabel = "CANCEL",
   danger = false,
+  placement = "center",
   pending = false,
+  error,
   onCancel,
   onConfirm,
 }: ConfirmationDialogProps) {
@@ -46,7 +50,7 @@ export function ConfirmationDialog({
   return (
     <dialog
       ref={dialogRef}
-      className="oa-confirmation-dialog"
+      className={`oa-confirmation-dialog${placement === "bottom" ? " oa-confirmation-dialog--bottom" : ""}`}
       aria-labelledby={titleId}
       aria-describedby={descriptionId}
       onCancel={(event) => {
@@ -60,6 +64,7 @@ export function ConfirmationDialog({
       <p className="oa-overline">{eyebrow}</p>
       <h2 id={titleId}>{title}</h2>
       <p id={descriptionId}>{description}</p>
+      {error ? <p className="oa-flash" role="alert">{error}</p> : null}
       <div className="oa-form-actions">
         <button ref={cancelButtonRef} className="oa-secondary-button" type="button" onClick={onCancel} disabled={pending}>
           {cancelLabel}

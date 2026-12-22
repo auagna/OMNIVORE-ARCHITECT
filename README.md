@@ -46,13 +46,17 @@ in this exact order. Run one file at a time and stop on the first error:
 14. `supabase/migrations/20260831020000_seed_default_seasons.sql`
 15. `supabase/migrations/20260831030000_seed_default_page_content.sql`
 16. `supabase/migrations/20260831040000_reaction_security_hardening.sql`
+17. `supabase/migrations/20260831050000_member_profiles.sql`
+18. `supabase/migrations/20260831060000_personal_program_reviews.sql`
 
 The sequence creates the physical model and registration trigger first, then
 approval/lifecycle/revision rules, safe read models, atomic Gathering mutations,
 the approval-aware TALK Realtime boundary, Admin-only member registration RPCs,
 TALK-authorized Message Reaction storage, hidden-message moderation guards, the
-agreed Season and PageContent defaults, and finally the Admin-only moderation
-RPC plus locked Reaction authorization inputs. The PageContent seed never
+agreed Season and PageContent defaults, the Admin-only moderation RPC and
+locked Reaction authorization inputs, member profile editing with a private
+owner-only JPEG avatar bucket, and private reviews for confirmed participants
+after a Program ends. The PageContent seed never
 overwrites an existing key. Member approval allows only the locked
 `PENDING -> MEMBER` transition; direct browser updates to `users.status` remain
 unavailable. No SQL file is applied automatically.

@@ -4,10 +4,10 @@ import Link from "next/link";
 import { useCallback } from "react";
 import { OAParticleWordmark } from "@/components/ui";
 import { useAppState, useRepositoryQuery } from "@/features/app-state/app-state-provider";
-import { ProgramEditorialLink } from "@/features/programs/views/program-editorial-link";
-import { QueryEmpty, QueryError, QueryLoading } from "@/features/programs/views/query-state";
+import { ProgramEditorialLink, ProgramEditorialList } from "@/features/programs/views/program-editorial-link";
+import { QueryError, QueryLoading } from "@/features/programs/views/query-state";
 import { currentDate, currentTimestamp } from "@/lib/current-time";
-import { formatShortDate } from "@/lib/format";
+import { formatShortDate, toInputDate } from "@/lib/format";
 import type { OARepository } from "@/lib/repositories";
 import type { HomeAction } from "@/types";
 
@@ -51,10 +51,12 @@ export default function HomePage() {
   const day = new Intl.DateTimeFormat("en-GB", { day: "2-digit", timeZone: "Asia/Seoul" }).format(date);
   const month = new Intl.DateTimeFormat("en-GB", { month: "short", timeZone: "Asia/Seoul" }).format(date).toUpperCase();
   const year = new Intl.DateTimeFormat("en-GB", { year: "numeric", timeZone: "Asia/Seoul" }).format(date);
-  const dateTime = `${year}-${String(date.getMonth() + 1).padStart(2, "0")}-${day}`;
+  const dateTime = toInputDate(date.toISOString());
+  const next = data?.home.next;
+  const otherOpenPrograms = data?.home.open.filter(({ program }) => program.id !== next?.program.id) ?? [];
 
   return (
-    <main className="oa-page oa-page--wide">
+    <main className="oa-page oa-page--browsing oa-page--home">
       <header className="oa-home-masthead">
         <div className="oa-home-context">
           <p>OA / TODAY</p>
@@ -71,15 +73,15 @@ export default function HomePage() {
 
       {data ? (
         <>
-          <section className="oa-section oa-home-next oa-reveal" aria-labelledby="next-heading">
+          <section className="oa-section oa-home-next" aria-labelledby="next-heading">
             <div className="oa-section-heading">
               <h2 id="next-heading">NEXT</h2>
               <Link className="oa-label" href="/calendar">CALENDAR →</Link>
             </div>
-            {data.home.next ? (
-              <ProgramEditorialLink snapshot={data.home.next} action="DETAIL →" headingLevel="h3" />
+            {next ? (
+              <ProgramEditorialLink snapshot={next} action="DETAIL →" headingLevel="h3" />
             ) : (
-              <p className="oa-empty">예정된 프로그램이 없습니다.</p>
+              <p className="oa-home-empty">{data.content?.emptyState || "예정된 프로그램이 없습니다."}</p>
             )}
           </section>
 
@@ -111,37 +113,34 @@ export default function HomePage() {
             </section>
           ) : null}
 
-          <div className="oa-home-secondary-grid">
-            <section className="oa-section oa-home-open" aria-labelledby="open-heading">
-              <div className="oa-section-heading">
-                <h2 id="open-heading">OPEN</h2>
-                <Link className="oa-label" href="/programs">ALL PROGRAMS →</Link>
-              </div>
-              <div className="oa-editorial-list">
-                {data.home.open.map((program) => (
-                  <ProgramEditorialLink key={program.program.id} snapshot={program} headingLevel="h3" />
-                ))}
-                {data.home.open.length === 0 ? <QueryEmpty title="모집 중인 Program이 없습니다." description="다음 Program이 열리면 이곳에서 바로 확인할 수 있습니다." /> : null}
-              </div>
-            </section>
+          <section className="oa-section oa-home-open" aria-labelledby="open-heading">
+            <div className="oa-section-heading">
+              <h2 id="open-heading">OPEN</h2>
+              <Link className="oa-label" href="/programs">ALL PROGRAMS →</Link>
+            </div>
+            {otherOpenPrograms.length > 0 ? (
+              <ProgramEditorialList programs={otherOpenPrograms} headingLevel="h3" />
+            ) : (
+              <p className="oa-home-empty">{data.home.open.length > 0 ? "모집 중인 다음 일정은 위 NEXT에서 확인할 수 있습니다." : "현재 모집 중인 Program이 없습니다."}</p>
+            )}
+          </section>
 
-            <section className="oa-section" aria-labelledby="record-heading">
-              <div className="oa-section-heading">
-                <h2 id="record-heading">FROM OMNIVORE</h2>
-              </div>
-              {data.home.recentRecords.map(({ record, program }, index) => (
-                <article className="oa-record-teaser" key={record.id}>
-                  <p className="oa-overline">RECORD / {String(index + 27).padStart(3, "0")}</p>
-                  <h3>{record.what}</h3>
-                  <div className="oa-row-between">
-                    <p className="oa-meta oa-muted">{formatShortDate(record.createdAt)}</p>
-                    <Link className="oa-label" href={`/program/${program.id}`}>READ →</Link>
-                  </div>
-                </article>
-              ))}
-              {data.home.recentRecords.length === 0 ? <QueryEmpty title="아직 Record가 없습니다." description="완료된 Program의 짧은 기록이 이곳에 남습니다." /> : null}
-            </section>
-          </div>
+          <section className="oa-section oa-home-records" aria-labelledby="record-heading">
+            <div className="oa-section-heading">
+              <h2 id="record-heading">FROM OMNIVORE</h2>
+            </div>
+            {data.home.recentRecords.map(({ record, program }, index) => (
+              <article className="oa-record-teaser" key={record.id}>
+                <p className="oa-overline">RECORD / {String(index + 27).padStart(3, "0")}</p>
+                <h3>{record.what}</h3>
+                <div className="oa-row-between">
+                  <time className="oa-meta oa-muted oa-mono" dateTime={record.createdAt}>{formatShortDate(record.createdAt)}</time>
+                  <Link className="oa-label" href={`/program/${program.id}?tab=record`}>READ →</Link>
+                </div>
+              </article>
+            ))}
+            {data.home.recentRecords.length === 0 ? <p className="oa-home-empty">아직 Record가 없습니다.</p> : null}
+          </section>
         </>
       ) : null}
     </main>

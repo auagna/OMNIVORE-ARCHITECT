@@ -19,6 +19,7 @@ import { ProgramTalkMessageFrame } from "@/features/conversation/components/prog
 import {
   getProgramCapabilities,
   getProgramDetailTabs,
+  isProgramFull,
   type ProgramCapabilities,
 } from "@/features/programs/domain";
 import { ProgramDetailHero } from "@/features/programs/components/program-detail-hero";
@@ -28,8 +29,7 @@ import {
   formatCost,
   formatLongDate,
   formatMoney,
-  formatProgramKind,
-  formatTimeRange,
+  toInputDate,
 } from "@/lib/format";
 import type { OARepository } from "@/lib/repositories";
 import type {
@@ -74,17 +74,6 @@ function ProgramInformation({
   return (
     <>
       <dl className="oa-info-grid">
-        <InfoRow label="WHAT">{formatProgramKind(program)}</InfoRow>
-        <InfoRow label="WHEN">
-          {formatLongDate(program.startAt)}<br />{formatTimeRange(program.startAt, program.endAt)}
-        </InfoRow>
-        <InfoRow label="WHERE">
-          {program.location}
-          {program.mapUrl ? <> · <a href={program.mapUrl} target="_blank" rel="noreferrer">MAP →</a></> : null}
-        </InfoRow>
-        {program.type === "GATHERING" && program.detail.meetingPoint ? (
-          <InfoRow label="MEET">{program.detail.meetingPoint}</InfoRow>
-        ) : null}
         {program.capacity !== null ? (
           <InfoRow label="PEOPLE">
             {String(participantCounts.confirmed).padStart(2, "0")} / {String(program.capacity).padStart(2, "0")}
@@ -100,7 +89,13 @@ function ProgramInformation({
             {program.detail.cost.type === "INDIVIDUAL_PURCHASE" && program.detail.cost.purchaseNote ? (
               <><br />{program.detail.cost.purchaseNote}</>
             ) : null}
+            {program.detail.cost.type === "HOST_COLLECT" && program.detail.cost.feeIncludes ? (
+              <><br />{program.detail.cost.feeIncludes}</>
+            ) : null}
           </InfoRow>
+        ) : null}
+        {program.type === "GATHERING" && program.detail.cost.type === "HOST_COLLECT" && program.detail.cost.cancellationPolicy ? (
+          <InfoRow label="CANCELLATION">{program.detail.cost.cancellationPolicy}</InfoRow>
         ) : null}
         {program.type === "GATHERING" &&
         program.detail.cost.type === "HOST_COLLECT" &&
@@ -110,9 +105,6 @@ function ProgramInformation({
             <br />{program.detail.cost.paymentInfo}
             {program.detail.cost.paymentDeadline ? (
               <><br />DEADLINE · {formatLongDate(program.detail.cost.paymentDeadline)}</>
-            ) : null}
-            {program.detail.cost.cancellationPolicy ? (
-              <><br />CANCELLATION · {program.detail.cost.cancellationPolicy}</>
             ) : null}
           </InfoRow>
         ) : null}
@@ -353,7 +345,6 @@ function TalkPanel({
       <LockedState
         title="PARTICIPANTS ONLY"
         description={"이 대화방은 참가자와 운영진만\n이용할 수 있습니다."}
-        action={program.type === "GATHERING" && capabilities.canJoin ? <Link className="oa-label" href={`/program/${program.id}?tab=info#join`}>JOIN GATHERING →</Link> : null}
       />
     );
   }
@@ -534,6 +525,7 @@ export default function ProgramDetailPage() {
   const [joining, setJoining] = useState(false);
   const [cancellingParticipation, setCancellingParticipation] = useState(false);
   const [joinError, setJoinError] = useState<string | null>(null);
+  const [cancellationError, setCancellationError] = useState<string | null>(null);
   const [participationMessage, setParticipationMessage] = useState<string | null>(null);
   const [recordWhat, setRecordWhat] = useState("");
   const [recordFound, setRecordFound] = useState("");
@@ -651,6 +643,8 @@ export default function ProgramDetailPage() {
     participantCounts: snapshot.participantCounts,
     now: currentTimestamp(),
   });
+  const joiningWaitlist = capabilities.canJoin && isProgramFull(program, snapshot.participantCounts.confirmed);
+  const isWaitlisted = participation?.status === "WAITLIST";
 
   async function join() {
     if (!capabilities.canJoin || joining || !currentUserId) return;
@@ -658,7 +652,8 @@ export default function ProgramDetailPage() {
     setJoinError(null);
     try {
       const outcome = await repository.joinProgram(program.id, currentUserId, currentTimestamp());
-      router.push(`/my?joined=${program.id}&status=${outcome.placement.toLowerCase()}`);
+      const month = toInputDate(program.startAt).slice(0, 7);
+      router.push(`/my?joined=${program.id}&status=${outcome.placement.toLowerCase()}&month=${month}`);
     } catch (reason) {
       setJoinError(reason instanceof Error ? reason.message : "참여 신청을 완료하지 못했습니다.");
       setConfirming(false);
@@ -673,17 +668,17 @@ export default function ProgramDetailPage() {
       !currentUserId
     ) return;
     setCancellingParticipation(true);
-    setJoinError(null);
+    setCancellationError(null);
     try {
       await repository.cancelParticipation(
         program.id,
         currentUserId,
-        new Date().toISOString(),
+        currentTimestamp(),
       );
-      setParticipationMessage("참여가 취소되었습니다. 기존 TALK는 읽기 전용으로 유지됩니다.");
+      setParticipationMessage(isWaitlisted ? "대기 신청이 취소되었습니다." : "참여가 취소되었습니다. 기존 TALK는 읽기 전용으로 유지됩니다.");
       setConfirmingCancellation(false);
     } catch (reason) {
-      setJoinError(reason instanceof Error ? reason.message : "참여를 취소하지 못했습니다.");
+      setCancellationError(reason instanceof Error ? reason.message : "참여를 취소하지 못했습니다.");
     } finally {
       setCancellingParticipation(false);
     }
@@ -766,13 +761,18 @@ export default function ProgramDetailPage() {
   }
 
   return (
-    <main className="oa-page oa-page--narrow">
+    <main className="oa-page oa-page--narrow oa-page--program-detail" data-join-available={capabilities.canJoin || undefined}>
       <ProgramDetailHero
         snapshot={snapshot}
         participationStatus={participation?.status}
       />
       <div className="oa-detail-secondary-action">
         <AddToCalendar program={program} />
+        {capabilities.canCancelParticipation ? (
+          <button className="oa-detail-cancel" type="button" onClick={() => { setCancellationError(null); setConfirmingCancellation(true); }}>
+            {isWaitlisted ? "LEAVE WAITLIST" : "CANCEL PARTICIPATION"}
+          </button>
+        ) : null}
       </div>
 
       <nav className="oa-tabs" aria-label="Program detail tabs">
@@ -897,32 +897,33 @@ export default function ProgramDetailPage() {
       {participationMessage ? <p className="oa-flash" role="status">{participationMessage}</p> : null}
       {joinError ? <p className="oa-flash" role="alert">{joinError}</p> : null}
       {capabilities.canJoin ? (
-        <div className="oa-action-bar" id="join">
-          <button type="button" onClick={() => setConfirming(true)}>JOIN →</button>
-        </div>
-      ) : capabilities.canCancelParticipation ? (
-        <div className="oa-action-bar">
-          <button type="button" onClick={() => setConfirmingCancellation(true)}>CANCEL PARTICIPATION →</button>
+        <div className="oa-action-bar oa-program-join">
+          <button type="button" id="join" onClick={() => setConfirming(true)}>{joiningWaitlist ? "JOIN WAITLIST →" : "JOIN →"}</button>
         </div>
       ) : null}
       <ConfirmationDialog
         open={confirming}
-        eyebrow="JOIN GATHERING"
-        title="참여하시겠습니까?"
-        description={`${program.title}의 운영 대화는 참여 확정 후 이용할 수 있습니다.`}
-        confirmLabel="CONFIRM JOIN"
+        eyebrow={joiningWaitlist ? "JOIN WAITLIST" : `JOIN ${program.type}`}
+        title={joiningWaitlist ? "대기 명단에 등록할까요?" : "참여하시겠습니까?"}
+        description={joiningWaitlist
+          ? "현재 정원이 찼습니다. 대기 중에는 TALK를 이용할 수 없습니다."
+          : `${program.title}의 운영 대화는 참여 확정 후 이용할 수 있습니다.`}
+        confirmLabel={joiningWaitlist ? "CONFIRM WAITLIST" : "CONFIRM JOIN"}
+        placement="bottom"
         pending={joining}
         onCancel={() => setConfirming(false)}
         onConfirm={() => void join()}
       />
       <ConfirmationDialog
         open={confirmingCancellation}
-        eyebrow="CANCEL PARTICIPATION"
-        title="참여를 취소할까요?"
-        description="새 메시지는 작성할 수 없지만 기존 Program TALK는 읽을 수 있습니다."
-        confirmLabel="CANCEL PARTICIPATION"
-        cancelLabel="KEEP MY PLACE"
+        eyebrow={isWaitlisted ? "LEAVE WAITLIST" : "CANCEL PARTICIPATION"}
+        title={isWaitlisted ? "대기 신청을 취소할까요?" : "참여를 취소할까요?"}
+        description={isWaitlisted ? "취소하면 대기 명단에서 빠집니다." : "새 메시지는 작성할 수 없지만 기존 Program TALK는 읽을 수 있습니다."}
+        confirmLabel={isWaitlisted ? "LEAVE WAITLIST" : "CANCEL PARTICIPATION"}
+        cancelLabel={isWaitlisted ? "STAY ON WAITLIST" : "KEEP MY PLACE"}
+        placement="bottom"
         pending={cancellingParticipation}
+        error={cancellationError}
         onCancel={() => setConfirmingCancellation(false)}
         onConfirm={() => void cancelParticipation()}
       />

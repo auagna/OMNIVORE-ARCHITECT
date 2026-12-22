@@ -37,6 +37,9 @@ export type ISODateTime = string;
 export interface User {
   id: string;
   name: string;
+  givenName?: string | null;
+  familyName?: string | null;
+  socialId?: string | null;
   email: string;
   imageUrl: string | null;
   occupation: string | null;
@@ -44,6 +47,13 @@ export interface User {
   interests: string[];
   status: UserStatus;
   createdAt: ISODateTime;
+}
+
+export interface UpdateProfileInput {
+  givenName: string;
+  familyName: string;
+  bio: string;
+  socialId: string;
 }
 
 export interface AdminMemberRegistration {
@@ -315,6 +325,19 @@ export interface ProgramSnapshot {
   participantCounts: ParticipantCounts;
   record: ProgramRecord | null;
   displayStatus: ProgramDisplayStatus;
+}
+
+export interface PersonalProgramReview {
+  programId: string;
+  userId: string;
+  body: string;
+  updatedAt: ISODateTime;
+}
+
+export interface MyParticipationCalendarEntry {
+  snapshot: ProgramSnapshot;
+  review: PersonalProgramReview | null;
+  canReview: boolean;
 }
 
 export interface ProgramApprovalSnapshot {

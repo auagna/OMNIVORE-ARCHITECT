@@ -50,6 +50,10 @@ async function resetMock(page: Page): Promise<void> {
   await page.reload();
 }
 
+async function openProposal(page: Page) {
+  await page.getByRole("link", { name: /^(?:모임 제안|PROPOSE)$/i }).click();
+}
+
 async function advanceToCost(
   page: Page,
   options: { title?: string; categoryName?: RegExp; categoryValue?: string } = {},
@@ -98,8 +102,237 @@ test.describe("Phase 1–3 critical journeys", () => {
 
     await expect(page).toHaveURL(/\/my\?joined=/);
     await expect(page.getByRole("heading", { name: /^MY$/i })).toBeVisible();
-    await expect(page.getByText(/^UPCOMING$/i)).toBeVisible();
+    await expect(page.getByRole("heading", { name: "내 참여 일정" })).toBeVisible();
     await expect(page.getByText("리움 전시 같이 보기", { exact: true })).toBeVisible();
+
+    await page.getByRole("link", { name: "알림", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "알림", exact: true })).toBeVisible();
+    await page.getByRole("link", { name: /공지.*리움 전시 같이 보기/ }).click();
+    await expect(page).toHaveURL(/tab=talk&message=message-exhibition-notice/);
+    await expect(page.locator("#message-message-exhibition-notice")).toBeFocused();
+  });
+
+  test("mobile dock, profile, and proposal stay reachable at 320px", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 690 });
+    await resetMock(page);
+
+    const dock = page.getByRole("navigation", { name: "Primary navigation" });
+    await expect(dock.getByRole("link")).toHaveText(["홈", "캘린더", "탐색"]);
+    await expect(dock.getByRole("link", { name: "홈", exact: true })).toHaveAttribute("aria-current", "page");
+    await expect(page.getByRole("link", { name: "MY 프로필" })).toBeVisible();
+    const header = page.getByRole("banner");
+    const propose = header.getByRole("link", { name: "모임 제안" });
+    const notifications = header.getByRole("link", { name: "알림", exact: true });
+    await expect(propose).toBeVisible();
+    await expect(notifications).toBeVisible();
+    const [proposeBounds, notificationBounds] = await Promise.all([propose.boundingBox(), notifications.boundingBox()]);
+    if (!proposeBounds || !notificationBounds) throw new Error("Expected both header actions to have a touch target");
+    for (const { width, height } of [proposeBounds, notificationBounds]) {
+      expect(width).toBeGreaterThanOrEqual(44);
+      expect(height).toBeGreaterThanOrEqual(44);
+    }
+    expect(notificationBounds.x).toBeGreaterThan(proposeBounds.x + proposeBounds.width);
+    expect(notificationBounds.y).toBe(proposeBounds.y);
+    await expect(page.getByRole("heading", { name: "NEXT", exact: true })).toBeInViewport();
+
+    await dock.getByRole("link", { name: "탐색", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "22 AUG 2026" })).toBeVisible();
+    await page.getByRole("link", { name: "GATHERING", exact: true }).click();
+    await page.getByRole("link", { name: "WORKSHOP", exact: true }).click();
+    await expect(page.getByRole("link", { name: /작은 목재 오브젝트 만들기/ })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+
+    await dock.getByRole("link", { name: "캘린더", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "CALENDAR", exact: true })).toBeVisible();
+  });
+
+  test("HOME keeps a consistent type scale and visible next event", async ({ page }) => {
+    await resetMock(page);
+    const currentWidth = page.viewportSize()?.width ?? 390;
+    const sizesAtWidth = new Map<number, { mark: number; next: number }>();
+    const openSection = page.getByRole("region", { name: "OPEN", exact: true });
+    const recordsSection = page.getByRole("region", { name: "FROM OMNIVORE", exact: true });
+    for (const width of new Set([320, currentWidth, 759, 760])) {
+      await page.setViewportSize({ width, height: 690 });
+      await expect(page.getByRole("heading", { name: "NEXT", exact: true })).toBeInViewport();
+      const [openBounds, recordBounds] = await Promise.all([openSection.boundingBox(), recordsSection.boundingBox()]);
+      if (!openBounds || !recordBounds) throw new Error("Expected both Home sections to have a layout");
+      expect(recordBounds.y).toBeGreaterThan(openBounds.y + openBounds.height);
+      expect(recordBounds.x).toBeCloseTo(openBounds.x, 0);
+      expect(recordBounds.width).toBeCloseTo(openBounds.width, 0);
+      const typeSizes = await page.locator(".oa-page--home").evaluate((home) => {
+        const readSize = (selector: string) => {
+          const item = home.querySelector(selector);
+          if (!item) throw new Error(`Expected Home selector ${selector}`);
+          return Number.parseFloat(getComputedStyle(item).fontSize);
+        };
+        return {
+          mark: readSize(".oa-particle-wordmark"),
+          next: readSize(".oa-home-next .oa-item-title"),
+          open: readSize(".oa-home-open .oa-item-title"),
+          record: readSize(".oa-home-records h3"),
+          width: document.documentElement.scrollWidth,
+        };
+      });
+      expect(typeSizes.width).toBe(width);
+      expect(typeSizes.open).toBe(typeSizes.record);
+      expect(typeSizes.next).toBeGreaterThan(typeSizes.open);
+      expect(typeSizes.mark).toBeGreaterThan(typeSizes.next);
+      sizesAtWidth.set(width, { mark: typeSizes.mark, next: typeSizes.next });
+    }
+    const compact = sizesAtWidth.get(759);
+    const expanded = sizesAtWidth.get(760);
+    if (!compact || !expanded) throw new Error("Expected Home measurements around the layout breakpoint");
+    expect(Math.abs(compact.mark - expanded.mark)).toBeLessThan(1);
+    expect(Math.abs(compact.next - expanded.next)).toBeLessThan(1);
+  });
+
+  test("HOME and Explore share the ordinary program row rhythm", async ({ page }) => {
+    const currentWidth = page.viewportSize()?.width ?? 390;
+    const measureRow = async (row: Locator) => {
+      await expect(row).toBeVisible();
+      return row.evaluate((link) => {
+        const title = link.querySelector(".oa-item-title");
+        const logistics = link.querySelector(".oa-item-logistics");
+        if (!title || !logistics) throw new Error("Expected the shared program title and logistics");
+        const titleStyle = getComputedStyle(title);
+        const { x, width } = link.getBoundingClientRect();
+        return {
+          x,
+          width,
+          fontSize: titleStyle.fontSize,
+          fontWeight: titleStyle.fontWeight,
+          lineHeight: titleStyle.lineHeight,
+          letterSpacing: titleStyle.letterSpacing,
+          rowPadding: getComputedStyle(link).paddingBlock,
+          logisticsSize: getComputedStyle(logistics).fontSize,
+        };
+      });
+    };
+    const name = /리움 전시 같이 보기/;
+    const widths = new Set([320, currentWidth, 759, 760]);
+    const homeRows = new Map<number, Awaited<ReturnType<typeof measureRow>>>();
+
+    await resetMock(page);
+    for (const width of widths) {
+      await page.setViewportSize({ width, height: 850 });
+      homeRows.set(width, await measureRow(page.getByRole("region", { name: "OPEN", exact: true }).getByRole("link", { name })));
+    }
+
+    await page.getByRole("link", { name: "탐색", exact: true }).click();
+    const day = page.getByRole("region", { name: "22 AUG 2026" });
+    const row = day.getByRole("link", { name });
+    for (const width of widths) {
+      await page.setViewportSize({ width, height: 850 });
+      expect(await measureRow(row)).toEqual(homeRows.get(width));
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+    }
+    await expect(day.getByRole("heading", { name: "22 AUG 2026" })).toBeVisible();
+    await expect(row.locator(".oa-item-date")).toHaveClass(/oa-visually-hidden/);
+  });
+
+  test("MY promotes operations for the dev admin identity only", async ({ page }) => {
+    await resetMock(page);
+    const operations = page.getByRole("region", { name: "운영진 도구" });
+    await page.goto("/my");
+    await expect(page.getByRole("heading", { name: "HOSTING", exact: true })).toBeVisible();
+    await expect(operations).toHaveCount(0);
+    await page.goto("/admin?view=conversations");
+    await expect(page.getByRole("heading", { name: /ADMIN\s*ONLY/ })).toBeVisible();
+
+    await page.getByRole("link", { name: /ADMIN LOGIN/ }).click();
+    await page.getByRole("button", { name: /CONTINUE AS ADMIN/ }).click();
+    await expect(page).toHaveURL(/\/admin$/);
+    await page.goto("/my");
+    await expect(operations.getByRole("link")).toHaveText([
+      /운영 대시보드/, /제안 승인/, /프로그램 관리/, /멤버 승인·관리/, /대화 관리/, /기록 관리/, /페이지 콘텐츠/,
+    ]);
+    await operations.getByRole("link", { name: "대화 관리", exact: true }).click();
+    await expect(page).toHaveURL(/\/admin\?view=conversations$/);
+    await expect(page.getByRole("heading", { name: "CONVERSATIONS", exact: true })).toBeVisible();
+
+    await page.goto("/login");
+    await page.getByRole("button", { name: /CONTINUE AS MEMBER/ }).click();
+    await expect(page).toHaveURL(/\/$/);
+    await page.goto("/my");
+    await expect(page.getByRole("heading", { name: "HOSTING", exact: true })).toBeVisible();
+    await expect(operations).toHaveCount(0);
+  });
+
+  test("mobile profile fields and compressed avatar persist across reload", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await resetMock(page);
+    const profileLink = page.getByRole("link", { name: "MY 프로필" });
+    await expect(profileLink.locator("svg")).toBeVisible();
+    await profileLink.click();
+    await expect(page.getByRole("heading", { name: "내 참여 일정" })).toBeVisible();
+    await page.getByRole("navigation", { name: "MY 보기" }).getByRole("link", { name: "프로필" }).click();
+    await expect(page).toHaveURL(/\/my\?view=profile$/);
+    await page.getByLabel(/^이름$/).fill("지은");
+    await page.getByLabel(/^성/).fill("김");
+    await page.getByLabel(/^소개/).fill("건축과 동네를 기록합니다.");
+    await page.getByLabel(/^소셜 ID/).fill("@oa_test");
+    await page.getByRole("button", { name: "프로필 저장" }).click();
+    await expect(page.getByText("프로필을 저장했습니다.", { exact: true })).toBeVisible();
+
+    const png = await page.evaluate(() => {
+      const canvas = document.createElement("canvas");
+      canvas.width = 640;
+      canvas.height = 400;
+      const context = canvas.getContext("2d");
+      if (!context) throw new Error("Canvas is unavailable");
+      context.fillStyle = "#315348";
+      context.fillRect(0, 0, canvas.width, canvas.height);
+      return canvas.toDataURL("image/png").split(",")[1];
+    });
+    await page.getByLabel("사진 추가").setInputFiles({ name: "avatar.png", mimeType: "image/png", buffer: Buffer.from(png, "base64") });
+    await expect(page.getByText("프로필 사진을 저장했습니다.", { exact: true })).toBeVisible();
+    const avatar = profileLink.locator("img");
+    await expect(avatar).toHaveAttribute("src", /^data:image\/jpeg;base64,/);
+    await expect.poll(() => avatar.evaluate((image: HTMLImageElement) => [image.naturalWidth, image.naturalHeight])).toEqual([256, 256]);
+
+    await page.reload();
+    await expect(page.getByLabel(/^이름$/)).toHaveValue("지은");
+    await expect(page.getByLabel(/^성/)).toHaveValue("김");
+    await expect(page.getByLabel(/^소셜 ID/)).toHaveValue("@oa_test");
+    await expect(avatar).toHaveAttribute("src", /^data:image\/jpeg;base64,/);
+    await page.getByLabel("사진 변경").setInputFiles({ name: "invalid.png", mimeType: "image/png", buffer: Buffer.from("not an image") });
+    await expect(page.getByText(/이미지를 열 수 없습니다/)).toBeVisible();
+    await expect(avatar).toHaveAttribute("src", /^data:image\/jpeg;base64,/);
+  });
+
+  test("MY keeps one private review for an ended program in the month list", async ({ page }) => {
+    await resetMock(page);
+    await page.goto("/program/program-gathering-028");
+    await page.getByRole("button", { name: /^JOIN\s*→?$/ }).click();
+    await page.getByRole("button", { name: "CONFIRM JOIN" }).click();
+    await expect(page).toHaveURL(/\/my\?joined=.*month=2026-08/);
+    await expect(page.getByRole("heading", { name: "내 참여 일정" })).toBeVisible();
+
+    await page.evaluate(() => {
+      const storageKey = Object.keys(localStorage).find((key) => key.startsWith("oa:mock-repository:"));
+      const raw = storageKey ? localStorage.getItem(storageKey) : null;
+      if (!storageKey || !raw) throw new Error("No persisted mock participation");
+      const state = JSON.parse(raw) as { programs: Array<{ id: string; status: string }> };
+      const program = state.programs.find((item) => item.id === "program-gathering-028");
+      if (!program) throw new Error("Expected exhibition program");
+      program.status = "COMPLETED";
+      localStorage.setItem(storageKey, JSON.stringify(state));
+    });
+
+    await page.goto("/my?month=2026-08");
+    await expect(page.getByRole("link", { name: /리움 전시 같이 보기/ })).toBeVisible();
+    await page.getByRole("button", { name: /후기 작성/ }).click();
+    await page.getByRole("textbox", { name: "내 후기" }).fill("전시에서 동선과 빛의 관계를 다시 봤다.");
+    await page.getByRole("button", { name: "후기 저장" }).click();
+    await expect(page.getByText("전시에서 동선과 빛의 관계를 다시 봤다.", { exact: true })).toBeVisible();
+    await page.reload();
+    await expect(page.getByText("전시에서 동선과 빛의 관계를 다시 봤다.", { exact: true })).toBeVisible();
+    await page.getByRole("link", { name: "다음 달" }).click();
+    await expect(page).toHaveURL(/month=2026-09/);
+    await expect(page.getByText("이달의 참여 일정이 없습니다.", { exact: true })).toBeVisible();
+    await page.getByRole("link", { name: "이전 달" }).click();
+    await expect(page.getByText("전시에서 동선과 빛의 관계를 다시 봤다.", { exact: true })).toBeVisible();
   });
 
   test("PROPOSE → New Gathering → Preview → Submit → MY Pending", async ({
@@ -107,12 +340,7 @@ test.describe("Phase 1–3 critical journeys", () => {
   }) => {
     await resetMock(page);
 
-    const primaryNavigation = page.getByRole("navigation", {
-      name: "Primary navigation",
-    });
-    await primaryNavigation
-      .getByRole("link", { name: /^PROPOSE(?: GATHERING)?$/i })
-      .click();
+    await openProposal(page);
 
     await expect(page.getByRole("heading", { name: /PROPOSE A\s+GATHERING/i })).toBeVisible();
 
@@ -150,12 +378,7 @@ test.describe("Phase 1–3 critical journeys", () => {
   test("Gathering cost fields follow the selected cost policy", async ({ page }) => {
     await resetMock(page);
 
-    const primaryNavigation = page.getByRole("navigation", {
-      name: "Primary navigation",
-    });
-    await primaryNavigation
-      .getByRole("link", { name: /^PROPOSE(?: GATHERING)?$/i })
-      .click();
+    await openProposal(page);
 
     await advanceToCost(page);
     await chooseControl(page, /^(?:COST|COST TYPE)/i, /^FREE$/i, "FREE");
@@ -188,15 +411,56 @@ test.describe("Phase 1–3 critical journeys", () => {
     await expect(page.getByLabel(/^PURCHASE URL/i)).toHaveCount(0);
   });
 
+  test("Gathering schedule keeps time fields aligned during validation", async ({ page }) => {
+    await page.goto("/gatherings/propose");
+    await page.getByLabel(/^TITLE$/i).fill("시간 정렬 확인");
+    await chooseControl(page, /^CATEGORY$/i, /^CASUAL$/i, "CASUAL");
+    const next = page.getByRole("button", { name: "NEXT", exact: true });
+    await next.click();
+
+    const start = page.getByLabel("START TIME", { exact: true });
+    const end = page.getByLabel(/^END TIME\b/i);
+    async function expectAligned() {
+      await expect(start).toBeVisible();
+      await expect(end).toBeVisible();
+      const bounds = await page.locator(".oa-proposal-schedule .oa-field-grid").evaluate((grid) =>
+        Array.from(grid.querySelectorAll("label, input"), (element) => {
+          const { left, top, width, height } = element.getBoundingClientRect();
+          return { left, top, width, height };
+        }),
+      );
+      const [firstLabel, firstInput, secondLabel, secondInput] = bounds;
+      expect(firstLabel.top).toBeCloseTo(secondLabel.top, 0);
+      expect(firstInput.top).toBeCloseTo(secondInput.top, 0);
+      expect(firstInput.height).toBeCloseTo(secondInput.height, 0);
+      expect(firstInput.height).toBeGreaterThanOrEqual(44);
+      expect(secondInput.left).toBeGreaterThan(firstInput.left + firstInput.width);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(page.viewportSize()?.width);
+    }
+
+    await expectAligned();
+    await page.getByLabel("DATE", { exact: true }).fill("2026-08-29");
+    await start.fill("14:00");
+    await end.fill("13:00");
+    await page.getByLabel("PLACE", { exact: true }).fill("뚝섬한강공원");
+    await next.click();
+    await expect(end).toBeFocused();
+    await expect(page.getByText("종료 시간은 시작 시간 이후여야 합니다.", { exact: true })).toBeVisible();
+    await expectAligned();
+
+    await end.fill("15:00");
+    await next.click();
+    await expect(page.getByRole("heading", { name: "참가 인원", exact: true })).toBeVisible();
+    const waitlist = page.getByRole("checkbox", { name: /^WAITLIST/ });
+    await expect(waitlist).toBeChecked();
+    await waitlist.uncheck();
+    await expect(waitlist).not.toBeChecked();
+  });
+
   test("Create moves focus to the first invalid field", async ({ page }) => {
     await resetMock(page);
 
-    const primaryNavigation = page.getByRole("navigation", {
-      name: "Primary navigation",
-    });
-    await primaryNavigation
-      .getByRole("link", { name: /^PROPOSE(?: GATHERING)?$/i })
-      .click();
+    await openProposal(page);
 
     await (await actionNamed(page, /^NEXT$/i)).click();
     await expect(page.getByLabel(/^TITLE/i)).toBeFocused();

@@ -62,7 +62,7 @@ function AdminAccessGate({ children }: { children: React.ReactNode }) {
     );
   }
 
-  if (!user || user.status !== "ADMIN") {
+  if (!user || user.id !== currentUserId || user.status !== "ADMIN") {
     return (
       <main className="oa-admin-gate" aria-labelledby="admin-access-title">
         <p className="oa-admin-kicker">OA / ADMIN</p>

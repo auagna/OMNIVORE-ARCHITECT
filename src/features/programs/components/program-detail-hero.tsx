@@ -14,6 +14,7 @@ export function ProgramDetailHero({
 }: ProgramDetailHeroProps) {
   const { program } = snapshot;
   const Heading = headingLevel;
+  const meetingPoint = program.type === "GATHERING" ? program.detail.meetingPoint : null;
 
   return (
     <header className="oa-program-hero">
@@ -24,14 +25,27 @@ export function ProgramDetailHero({
       <Heading className="oa-page-title oa-page-title--detail oa-detail-title-reveal">
         {program.title}
       </Heading>
-      <p className="oa-detail-date">
-        {formatLongDate(program.startAt)}
-        <span>{formatTimeRange(program.startAt, program.endAt)}</span>
-      </p>
-      <p className="oa-status">{snapshot.displayStatus.replaceAll("_", " ")}</p>
-      {participationStatus ? (
-        <p className="oa-meta oa-muted">PARTICIPATION / {participationStatus}</p>
-      ) : null}
+      <dl className="oa-detail-logistics">
+        <div>
+          <dt className="oa-overline">WHEN</dt>
+          <dd className="oa-detail-date">
+            <time dateTime={program.startAt}>{formatLongDate(program.startAt)}</time>
+            <span>{formatTimeRange(program.startAt, program.endAt)}</span>
+          </dd>
+        </div>
+        <div>
+          <dt className="oa-overline">WHERE</dt>
+          <dd>
+            <span>{program.location}</span>
+            {meetingPoint ? <span className="oa-detail-meet">MEET · <span>{meetingPoint}</span></span> : null}
+            {program.mapUrl ? <a href={program.mapUrl} target="_blank" rel="noreferrer" className="oa-label">MAP ↗</a> : null}
+          </dd>
+        </div>
+      </dl>
+      <div className="oa-detail-status">
+        <p className="oa-status">{snapshot.displayStatus.replaceAll("_", " ")}</p>
+        {participationStatus ? <p className="oa-meta oa-muted">PARTICIPATION / {participationStatus}</p> : null}
+      </div>
     </header>
   );
 }

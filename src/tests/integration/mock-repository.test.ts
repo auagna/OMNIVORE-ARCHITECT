@@ -48,6 +48,25 @@ describe("BrowserMockRepository core flows", () => {
     );
   });
 
+  it("lists only confirmed monthly participation and keeps one review for the owner after an event ends", async () => {
+    const repo = repository();
+    const programId = MOCK_PROGRAM_IDS.exhibition;
+    const ended = "2026-08-23T10:00:00+09:00";
+    await repo.joinProgram(programId, MOCK_CURRENT_USER_ID, now);
+
+    await expect(repo.listMyParticipationCalendar(MOCK_CURRENT_USER_ID, "2026-09", ended)).resolves.toEqual([]);
+    await expect(repo.savePersonalProgramReview(programId, MOCK_CURRENT_USER_ID, "아직 이릅니다", now)).rejects.toMatchObject({ code: "INVALID_TRANSITION" });
+    await expect(repo.savePersonalProgramReview(programId, "user-member-1", "다른 사람이 쓴 후기", ended)).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(repo.savePersonalProgramReview(programId, MOCK_CURRENT_USER_ID, "   ", ended)).rejects.toMatchObject({ code: "VALIDATION" });
+
+    await repo.savePersonalProgramReview(programId, MOCK_CURRENT_USER_ID, "  첫 후기  ", ended);
+    await repo.savePersonalProgramReview(programId, MOCK_CURRENT_USER_ID, "수정한 후기", ended);
+
+    await expect(repo.listMyParticipationCalendar(MOCK_CURRENT_USER_ID, "2026-08", ended)).resolves.toMatchObject([
+      { snapshot: { program: { id: programId } }, canReview: true, review: { body: "수정한 후기", userId: MOCK_CURRENT_USER_ID } },
+    ]);
+  });
+
   it("submits a Member Gathering as DRAFT + PENDING without public exposure", async () => {
     const repo = repository();
     const created = await repo.submitGatheringForApproval(

@@ -12,9 +12,11 @@ import type {
   ISODateTime,
   JoinOutcome,
   MemberDirectoryEntry,
+  MyParticipationCalendarEntry,
   PageContent,
   PageContentKey,
   Participation,
+  PersonalProgramReview,
   Program,
   ProgramActivity,
   ProgramMessage,
@@ -29,6 +31,7 @@ import type {
   ProgramSnapshot,
   ProgramStatus,
   UpdatePageContentInput,
+  UpdateProfileInput,
   User,
 } from "../../types";
 import type {
@@ -42,6 +45,7 @@ export interface MockRepositoryState {
   schemaVersion: 5;
   revision: number;
   users: User[];
+  personalProgramReviews?: PersonalProgramReview[];
   programs: Program[];
   approvals: ProgramApproval[];
   programRevisions: GatheringProgramRevision[];
@@ -267,6 +271,11 @@ export interface ConversationRepository {
 
 export interface UserRepository {
   getUserById(userId: string): Promise<User | null>;
+  getProfileImage(userId: string): Promise<string | null>;
+  updateProfileImage(userId: string, file: File): Promise<void>;
+  updateProfile(userId: string, input: UpdateProfileInput): Promise<User>;
+  listMyParticipationCalendar(userId: string, month: string, now?: ISODateTime): Promise<MyParticipationCalendarEntry[]>;
+  savePersonalProgramReview(programId: string, userId: string, body: string, now?: ISODateTime): Promise<PersonalProgramReview>;
   listUsers(viewerId: string): Promise<User[]>;
   listMemberDirectory(): Promise<MemberDirectoryEntry[]>;
   listConfirmedParticipantUsers(

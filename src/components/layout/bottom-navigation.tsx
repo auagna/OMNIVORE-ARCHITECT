@@ -11,8 +11,7 @@ import type { OARepository } from "@/lib/repositories";
 interface NavigationItem {
   href: Route;
   label: string;
-  icon: ReactNode;
-  create?: boolean;
+  icon?: ReactNode;
 }
 
 const iconClass = "h-[17px] w-[17px]";
@@ -30,8 +29,6 @@ const items: NavigationItem[] = [
   {
     href: "/gatherings/propose",
     label: "PROPOSE",
-    create: true,
-    icon: <span className="grid h-[38px] w-[38px] place-items-center bg-[var(--oa-ink)] text-[1.7rem] font-light leading-none text-[var(--oa-paper)] lg:h-8 lg:w-8 lg:text-2xl" aria-hidden="true">+</span>,
   },
   {
     href: "/calendar",
@@ -41,14 +38,13 @@ const items: NavigationItem[] = [
   {
     href: "/my",
     label: "MY",
-    icon: <svg className={iconClass} viewBox="0 0 20 20" fill="none" aria-hidden="true"><circle cx="10" cy="6.25" r="3.25" stroke="currentColor" /><path d="M3.75 17c.45-3.32 2.54-5 6.25-5s5.8 1.68 6.25 5" stroke="currentColor" /></svg>,
   },
 ];
 
 function activePath(pathname: string, href: string) {
   const routePath = href.split(/[?#]/, 1)[0];
   if (routePath === "/") return pathname === "/";
-  if (routePath === "/programs") return pathname.startsWith("/programs") || pathname.startsWith("/program/");
+  if (routePath === "/programs") return pathname === "/programs" || pathname.startsWith("/program/");
   return pathname === routePath || pathname.startsWith(routePath + "/");
 }
 
@@ -62,6 +58,11 @@ export function BottomNavigation() {
     [currentUserId],
   );
   const { data: currentUser } = useRepositoryQuery(currentUserQuery, [currentUserId]);
+  const mobilePrimary = [
+    { ...items[0], label: "홈" },
+    { ...items[3], label: "캘린더" },
+    { ...items[1], label: "탐색" },
+  ];
   const desktopPrimary = [items[0], items[1], items[3], items[4]];
   const desktopSecondary: NavigationItem[] = [
     { href: "/members", label: "MEMBERS", icon: null },
@@ -69,29 +70,23 @@ export function BottomNavigation() {
 
   return (
     <>
-      <nav className="oa-mobile-navigation" aria-label="Primary navigation">
-        <div className="mx-auto grid h-full max-w-[680px] grid-cols-5">
-          {items.map((item) => {
+      <div className="oa-mobile-dock">
+        <nav className="oa-mobile-navigation" aria-label="Primary navigation">
+          {mobilePrimary.map((item) => {
             const active = activePath(pathname, item.href);
             return (
               <Link
-                className={
-                  "relative flex min-h-11 min-w-0 flex-col items-center px-0.5 text-[length:var(--oa-type-meta)] font-bold tracking-[var(--oa-tracking-meta)] no-underline " +
-                  (item.create ? "justify-center" : "justify-end gap-[7px] pb-[7px] pt-2") + " " +
-                  (active ? "text-[var(--oa-ink)]" : "text-[var(--oa-secondary)]")
-                }
+                className="oa-mobile-navigation__link"
                 href={item.href}
                 key={item.href}
                 aria-current={active ? "page" : undefined}
-                aria-label={item.create ? "PROPOSE GATHERING" : undefined}
               >
-                {active ? <span className="absolute -top-px left-[22%] right-[22%] h-0.5 bg-[var(--oa-ink)]" aria-hidden="true" /> : null}
-                {item.icon}<span className={item.create ? "oa-visually-hidden" : undefined}>{item.label}</span>
+                {item.icon}<span>{item.label}</span>
               </Link>
             );
           })}
-        </div>
-      </nav>
+        </nav>
+      </div>
 
       <aside className="oa-desktop-sidebar">
         <Link className="oa-desktop-brand" href="/" aria-label="OMNIVORE ARCHITECT home">

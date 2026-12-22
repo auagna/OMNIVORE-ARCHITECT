@@ -100,6 +100,16 @@ For each milestone record:
 - Known limitations:
 - Follow-up work deliberately excluded:
 
+## Mobile program browsing and participation
+
+The mobile header gives direct access to MY and proposals. The floating dock keeps Home, Calendar, and Explore together, with a separate link for program updates. Existing routes, program types, and role checks serve the same data.
+
+The plan is complete when a member can find a program by Seoul date, review its time and place, join or enter its waitlist, and open a confirmed program's notice at widths of 320px and above. Verify proposal preview, approval, keyboard access, and desktop navigation as regression checks.
+
+The MY profile supports typed name fields, bio, a social ID and an owner-only avatar. Confirmed MY schedules can be browsed by month and have owner-only personal reviews after a program ends. Verify both writes, persistence, validation, and ownership rules. Official Record remains on Program Detail.
+
+Home and Explore share row typography, spacing, and alignment. Home still highlights NEXT and orders OPEN before FROM OMNIVORE; Explore keeps the date groups and filters. MY adds links to existing operations for the current authenticated ADMIN only. Validate with the local mock MEMBER and ADMIN identities. Supabase migrations, Vercel deployment, and production account provisioning are out of this local review pass.
+
 ## Initial recommended plan
 
 ### Title

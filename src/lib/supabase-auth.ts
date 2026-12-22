@@ -1,8 +1,11 @@
 import type { SupabaseClient, User as SupabaseUser } from "@supabase/supabase-js";
 
+import { PASSWORD_MIN_LENGTH } from "./auth/password-policy";
+import { PasswordChangeError } from "./auth/types";
 import type {
   AuthSeasonOption,
   PasswordAuthSessionRepository,
+  PasswordChangeInput,
   PasswordSignInInput,
   PasswordSignUpInput,
   PasswordSignUpResult,
@@ -29,6 +32,29 @@ function normalizeSeasonIds(seasonIds: string[]): string[] {
 
 function isMissingSession(error: { name?: string } | null): boolean {
   return error?.name === "AuthSessionMissingError";
+}
+
+function passwordChangeError(reason: unknown): PasswordChangeError {
+  if (reason instanceof PasswordChangeError) return reason;
+  if (reason && typeof reason === "object") {
+    if ("status" in reason && reason.status === 429) return new PasswordChangeError("RATE_LIMITED");
+    switch ("code" in reason ? reason.code : undefined) {
+      case "invalid_credentials":
+      case "current_password_mismatch":
+      case "current_password_required":
+        return new PasswordChangeError("INVALID_CURRENT_PASSWORD");
+      case "session_expired":
+      case "session_not_found":
+      case "bad_jwt":
+      case "reauthentication_needed":
+        return new PasswordChangeError("SESSION_CHANGED");
+      case "weak_password": return new PasswordChangeError("WEAK_PASSWORD");
+      case "same_password": return new PasswordChangeError("SAME_PASSWORD");
+      case "over_request_rate_limit": return new PasswordChangeError("RATE_LIMITED");
+    }
+    if ("status" in reason && reason.status === 401) return new PasswordChangeError("SESSION_CHANGED");
+  }
+  return new PasswordChangeError("UPDATE_FAILED");
 }
 
 /**
@@ -87,6 +113,44 @@ export class SupabaseAuthSessionRepository implements PasswordAuthSessionReposit
       password: input.password,
     });
     if (error) throw error;
+  }
+
+  async changePassword(expectedUserId: string, input: PasswordChangeInput): Promise<void> {
+    const { currentPassword, newPassword } = input;
+    if (!currentPassword) throw new PasswordChangeError("INVALID_CURRENT_PASSWORD");
+    if (newPassword === currentPassword) throw new PasswordChangeError("SAME_PASSWORD");
+    if (Array.from(newPassword).length < PASSWORD_MIN_LENGTH) {
+      throw new PasswordChangeError("WEAK_PASSWORD");
+    }
+
+    try {
+      const user = await this.getCurrentAuthUser();
+      if (!user?.email || user.id !== expectedUserId) throw new PasswordChangeError("SESSION_CHANGED");
+
+      // Supabase only enforces current_password when the project requires it.
+      // Reauthenticate against the verified account, never a form-supplied email.
+      const verified = await this.client.auth.signInWithPassword({
+        email: user.email,
+        password: currentPassword,
+      });
+      if (verified.error) throw verified.error;
+      if (
+        verified.data.user?.id !== expectedUserId ||
+        !verified.data.session ||
+        (await this.getCurrentUserId()) !== expectedUserId
+      ) {
+        throw new PasswordChangeError("SESSION_CHANGED");
+      }
+
+      const { data, error } = await this.client.auth.updateUser({
+        current_password: currentPassword,
+        password: newPassword,
+      });
+      if (error) throw error;
+      if (data.user?.id !== expectedUserId) throw new PasswordChangeError("SESSION_CHANGED");
+    } catch (reason) {
+      throw passwordChangeError(reason);
+    }
   }
 
   async signUp(input: PasswordSignUpInput): Promise<PasswordSignUpResult> {

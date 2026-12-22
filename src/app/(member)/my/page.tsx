@@ -75,7 +75,7 @@ function MyOverview() {
         <header className="oa-page-head oa-page-head--compact">
           <div className="oa-page-head__row">
             <h1 className="oa-page-title">MY</h1>
-            <div className="lg:hidden"><OASiteMenu signedIn={false} /></div>
+            <OASiteMenu signedIn={false} />
           </div>
           <MyViewNavigation view="schedule" />
         </header>
@@ -94,9 +94,7 @@ function MyOverview() {
         <p className="oa-overline">OA / MEMBER</p>
         <div className="oa-page-head__row">
           <h1 className="oa-page-title">MY</h1>
-          <div className="lg:hidden">
-            <OASiteMenu showAdmin={showOperations} signedIn={Boolean(currentUserId)} />
-          </div>
+          <OASiteMenu showAdmin={showOperations} signedIn={Boolean(currentUserId)} />
         </div>
         <MyViewNavigation view="schedule" />
       </header>

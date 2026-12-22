@@ -8,22 +8,9 @@ import { useAppState, useRepositoryQuery } from "@/features/app-state/app-state-
 import { ProfileAvatar } from "@/features/members/profile-avatar";
 import type { OARepository } from "@/lib/repositories";
 
-export interface OAHeaderProps {
-  contextLabel?: string;
-  isAdmin?: boolean;
-}
-
-export function OAHeader({ contextLabel, isAdmin = false }: OAHeaderProps) {
+export function OAHeader() {
   const pathname = usePathname();
   const { currentUserId } = useAppState();
-  const currentUserQuery = useCallback(
-    (repository: OARepository) => currentUserId
-      ? repository.getUserById(currentUserId)
-      : Promise.resolve(null),
-    [currentUserId],
-  );
-  const { data: currentUser } = useRepositoryQuery(currentUserQuery, [currentUserId]);
-  const showAdmin = isAdmin || (currentUser?.id === currentUserId && currentUser.status === "ADMIN");
 
   return (
     <header className="oa-header sticky top-0 z-40 border-b border-[var(--oa-line)] bg-[var(--oa-paper)]">
@@ -38,15 +25,6 @@ export function OAHeader({ contextLabel, isAdmin = false }: OAHeaderProps) {
           </Link>
           <NotificationsLink pathname={pathname} />
         </div>
-      </div>
-      <div className="mx-auto hidden h-full w-full max-w-[1336px] items-center justify-end gap-6 px-[var(--oa-page-gutter)] lg:flex">
-        {contextLabel ? (
-          <span className="ml-auto font-mono text-[length:var(--oa-type-meta)] tracking-[var(--oa-tracking-meta)] text-[var(--oa-secondary)]">
-            OA / {contextLabel}
-          </span>
-        ) : null}
-        <NotificationsLink pathname={pathname} />
-        <OASiteMenu showAdmin={showAdmin} signedIn={Boolean(currentUserId)} />
       </div>
     </header>
   );

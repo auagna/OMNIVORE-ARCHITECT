@@ -54,6 +54,14 @@ async function openProposal(page: Page) {
   await page.getByRole("link", { name: /^(?:모임 제안|PROPOSE)$/i }).click();
 }
 
+async function expectAboveDock(page: Page, action: Locator) {
+  await expect(action).toBeInViewport();
+  const dock = page.getByRole("navigation", { name: "Primary navigation" });
+  const [button, nav] = await Promise.all([action.boundingBox(), dock.boundingBox()]);
+  if (!button || !nav) throw new Error("Expected an action and bottom navigation");
+  expect(button.y + button.height).toBeLessThanOrEqual(nav.y);
+}
+
 async function advanceToCost(
   page: Page,
   options: { title?: string; categoryName?: RegExp; categoryValue?: string } = {},
@@ -94,6 +102,7 @@ test.describe("Phase 1–3 critical journeys", () => {
 
     const join = await actionNamed(page, /^JOIN(?:\s+GATHERING)?(?:\s*→)?$/i);
     await expect(join).toBeVisible();
+    await expectAboveDock(page, join);
     await join.click();
 
     const confirmJoin = page.getByRole("button", { name: /^CONFIRM JOIN$/i });
@@ -112,11 +121,16 @@ test.describe("Phase 1–3 critical journeys", () => {
     await expect(page.locator("#message-message-exhibition-notice")).toBeFocused();
   });
 
-  test("mobile dock, profile, and proposal stay reachable at 320px", async ({ page }) => {
-    await page.setViewportSize({ width: 320, height: 690 });
+  test("shared dock, profile, and proposal stay reachable across screen sizes", async ({ page }) => {
+    const width = page.viewportSize()!.width;
     await resetMock(page);
 
     const dock = page.getByRole("navigation", { name: "Primary navigation" });
+    await expect(dock).toHaveCount(1);
+    const bounds = await dock.boundingBox();
+    if (!bounds) throw new Error("Expected bottom navigation");
+    expect(bounds.x + bounds.width / 2).toBeCloseTo(width / 2, 0);
+    expect(bounds.y + bounds.height).toBeCloseTo(page.viewportSize()!.height - 10, 0);
     await expect(dock.getByRole("link")).toHaveText(["홈", "캘린더", "탐색"]);
     await expect(dock.getByRole("link", { name: "홈", exact: true })).toHaveAttribute("aria-current", "page");
     await expect(page.getByRole("link", { name: "MY 프로필" })).toBeVisible();
@@ -135,11 +149,18 @@ test.describe("Phase 1–3 critical journeys", () => {
     expect(notificationBounds.y).toBe(proposeBounds.y);
     await expect(page.getByRole("heading", { name: "NEXT", exact: true })).toBeInViewport();
 
+    await page.getByRole("link", { name: "MY 프로필" }).click();
+    await page.getByLabel("Open site menu").click();
+    const menu = page.getByRole("navigation", { name: "Secondary navigation" });
+    await expect(menu.getByRole("link", { name: /MEMBERS/ })).toBeVisible();
+    await expect(menu.getByRole("button", { name: /LOGOUT/ })).toBeVisible();
     await dock.getByRole("link", { name: "탐색", exact: true }).click();
     await expect(page.getByRole("heading", { name: "22 AUG 2026" })).toBeVisible();
     await page.getByRole("link", { name: "GATHERING", exact: true }).click();
     await page.getByRole("link", { name: "WORKSHOP", exact: true }).click();
     await expect(page.getByRole("link", { name: /작은 목재 오브젝트 만들기/ })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+    await page.setViewportSize({ width: 320, height: 690 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
 
     await dock.getByRole("link", { name: "캘린더", exact: true }).click();
@@ -343,6 +364,7 @@ test.describe("Phase 1–3 critical journeys", () => {
     await openProposal(page);
 
     await expect(page.getByRole("heading", { name: /PROPOSE A\s+GATHERING/i })).toBeVisible();
+    await expectAboveDock(page, await actionNamed(page, /^NEXT$/i));
 
     await advanceToCost(page, {
       title: "작은 재료 오브젝트 만들기",

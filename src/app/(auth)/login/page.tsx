@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useAppState } from "@/features/app-state/app-state-provider";
+import { PASSWORD_MIN_LENGTH, PASSWORD_HELP } from "@/lib/auth/password-policy";
 import type { AuthSeasonOption, MockAuthIdentity } from "@/lib/auth";
 
 type AuthView = "LOGIN" | "SIGN_UP";
@@ -10,7 +11,6 @@ type FieldName = "name" | "email" | "password" | "seasons";
 type FieldErrors = Partial<Record<FieldName, string>>;
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const SIGN_UP_PASSWORD_MIN_LENGTH = 6;
 
 function authErrorMessage(reason: unknown, view: AuthView): string {
   const message = reason instanceof Error ? reason.message.toLowerCase() : "";
@@ -137,8 +137,8 @@ function ProductionAuth() {
     if (!email) nextErrors.email = "이메일을 입력해 주세요.";
     else if (!EMAIL_PATTERN.test(email)) nextErrors.email = "올바른 이메일 형식으로 입력해 주세요.";
     if (!password) nextErrors.password = "비밀번호를 입력해 주세요.";
-    else if (view === "SIGN_UP" && Array.from(password).length < SIGN_UP_PASSWORD_MIN_LENGTH) {
-      nextErrors.password = `비밀번호를 ${SIGN_UP_PASSWORD_MIN_LENGTH}자 이상 입력해 주세요.`;
+    else if (view === "SIGN_UP" && Array.from(password).length < PASSWORD_MIN_LENGTH) {
+      nextErrors.password = `비밀번호를 ${PASSWORD_MIN_LENGTH}자 이상 입력해 주세요.`;
     }
     if (view === "SIGN_UP" && seasonIds.length === 0) nextErrors.seasons = seasonsError ?? "참여 기수를 하나 이상 선택해 주세요.";
 
@@ -208,7 +208,7 @@ function ProductionAuth() {
           <label className="mb-2 block text-sm font-bold" htmlFor="auth-password">비밀번호</label>
           {view === "SIGN_UP" ? (
             <p id="password-help" className="mb-3 mt-0 break-keep text-sm leading-relaxed text-[var(--oa-secondary)]">
-              최소 {SIGN_UP_PASSWORD_MIN_LENGTH}자입니다. 다른 사이트에서 쓰지 않는 긴 비밀번호를 권장합니다.
+              {PASSWORD_HELP}
             </p>
           ) : null}
           <input
@@ -218,7 +218,7 @@ function ProductionAuth() {
             name="password"
             type="password"
             autoComplete={view === "LOGIN" ? "current-password" : "new-password"}
-            minLength={view === "SIGN_UP" ? SIGN_UP_PASSWORD_MIN_LENGTH : undefined}
+            minLength={view === "SIGN_UP" ? PASSWORD_MIN_LENGTH : undefined}
             required
             aria-invalid={errors.password ? true : undefined}
             aria-describedby={errors.password ? `password-error ${passwordHint}` : passwordHint}

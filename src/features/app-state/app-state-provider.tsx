@@ -12,8 +12,10 @@ import {
 } from "react";
 import {
   isPasswordAuthSessionRepository,
+  PasswordChangeError,
   type AuthSeasonOption,
   type MockAuthIdentity,
+  type PasswordChangeInput,
   type PasswordSignInInput,
   type PasswordSignUpInput,
   type PasswordSignUpResult,
@@ -36,6 +38,7 @@ interface AppStateContextValue {
   listAuthSeasons: () => Promise<AuthSeasonOption[]>;
   signInWithPassword: (input: PasswordSignInInput) => Promise<void>;
   signUp: (input: PasswordSignUpInput) => Promise<PasswordSignUpResult>;
+  changePassword: (input: PasswordChangeInput) => Promise<void>;
   signOut: () => Promise<void>;
 }
 
@@ -123,6 +126,13 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     return result;
   }, []);
 
+  const changePassword = useCallback(async (input: PasswordChangeInput) => {
+    if (sessionLoading || !currentUserId || !isPasswordAuthSessionRepository(authRepository)) {
+      throw new PasswordChangeError("SESSION_CHANGED");
+    }
+    await authRepository.changePassword(currentUserId, input);
+  }, [currentUserId, sessionLoading]);
+
   const signOut = useCallback(async () => {
     await authRepository.signOut();
     setCurrentUserId(null);
@@ -141,9 +151,11 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       listAuthSeasons,
       signInWithPassword,
       signUp,
+      changePassword,
       signOut,
     }),
     [
+      changePassword,
       currentUserId,
       listAuthSeasons,
       resetMock,

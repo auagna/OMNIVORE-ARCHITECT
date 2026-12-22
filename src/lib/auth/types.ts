@@ -24,6 +24,26 @@ export interface PasswordSignUpInput extends PasswordSignInInput {
   seasonIds: string[];
 }
 
+export interface PasswordChangeInput {
+  currentPassword: string;
+  newPassword: string;
+}
+
+export class PasswordChangeError extends Error {
+  constructor(
+    public readonly code:
+      | "INVALID_CURRENT_PASSWORD"
+      | "SESSION_CHANGED"
+      | "SAME_PASSWORD"
+      | "WEAK_PASSWORD"
+      | "RATE_LIMITED"
+      | "UPDATE_FAILED",
+  ) {
+    super(code);
+    this.name = "PasswordChangeError";
+  }
+}
+
 export type PasswordSignUpResult =
   | { status: "SIGNED_IN"; userId: string }
   | { status: "EMAIL_CONFIRMATION_REQUIRED"; userId: string };
@@ -37,6 +57,7 @@ export interface PasswordAuthSessionRepository extends AuthSessionRepository {
   listSeasons(): Promise<AuthSeasonOption[]>;
   signInWithPassword(input: PasswordSignInInput): Promise<void>;
   signUp(input: PasswordSignUpInput): Promise<PasswordSignUpResult>;
+  changePassword(expectedUserId: string, input: PasswordChangeInput): Promise<void>;
 }
 
 export interface MockAuthSessionRepository extends AuthSessionRepository {
@@ -72,7 +93,9 @@ export function isPasswordAuthSessionRepository(
     "signInWithPassword" in repository &&
     typeof repository.signInWithPassword === "function" &&
     "signUp" in repository &&
-    typeof repository.signUp === "function"
+    typeof repository.signUp === "function" &&
+    "changePassword" in repository &&
+    typeof repository.changePassword === "function"
   );
 }
 

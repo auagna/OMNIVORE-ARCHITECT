@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useId, useRef, useState, type FormEvent } from "react";
 import { LockedState } from "@/components/feedback";
 import { useAppState, useRepositoryQuery } from "@/features/app-state/app-state-provider";
+import { ChangePassword } from "@/features/members/components/change-password";
 import { ProfileImageUpload } from "@/features/members/components/profile-image-upload";
 import { MyViewNavigation } from "@/features/members/components/my-view-navigation";
 import { QueryError, QueryLoading } from "@/features/programs/views/query-state";
@@ -144,7 +145,12 @@ function ProfileContent({ userId }: { userId: string }) {
 
   if (loading) return <QueryLoading label="프로필을 불러오는 중입니다." />;
   if (error || !user) return <QueryError message="프로필 정보를 확인할 수 없습니다." onRetry={reload} />;
-  return <ProfileForm user={user} />;
+  return (
+    <>
+      <ProfileForm user={user} />
+      <ChangePassword />
+    </>
+  );
 }
 
 export function MyProfileEditor() {

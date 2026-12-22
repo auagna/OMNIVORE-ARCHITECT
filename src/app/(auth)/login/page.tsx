@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useAppState } from "@/features/app-state/app-state-provider";
 import { PASSWORD_MIN_LENGTH, PASSWORD_HELP } from "@/lib/auth/password-policy";
+import { browseDestination } from "@/lib/auth/browse-destination";
 import type { AuthSeasonOption, MockAuthIdentity } from "@/lib/auth";
 
 type AuthView = "LOGIN" | "SIGN_UP";
@@ -157,8 +158,8 @@ function ProductionAuth() {
     try {
       if (view === "LOGIN") {
         await signInWithPassword({ email, password });
-        setStatusMessage("로그인했습니다. 홈으로 이동합니다.");
-        router.push("/");
+        setStatusMessage("로그인했습니다.");
+        router.push(browseDestination(window.location.search));
         return;
       }
       const result = await signUp({ name, email, password, seasonIds });

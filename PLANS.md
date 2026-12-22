@@ -218,3 +218,10 @@ A confirmed participant, Program host, or Admin can add and remove an emoji reac
 - `2026-08-31` — Added one-reaction-per-member storage, authorized batch/toggle RPCs, private Program Broadcast invalidation, mock/Supabase adapters, optimistic UI queue, long press, keyboard picker, and reactor list.
 - `2026-08-31` — Reaction validation PASS: 7 files / 41 tests; Admin regressions PASS: 3 files / 8 tests; strict TypeScript and targeted ESLint PASS.
 - `2026-08-31` — Browser/device and live Supabase validation remain open: the current workspace dependency cache did not return a compiled route, and no linked Supabase CLI/database credential is available.
+
+## Visitor program browsing
+
+- Goal: Home, Explore, and ALL schedules use visible program data and aggregate counts. In the hosted workspace, request sign-in before browsing, then resume the requested route. MINE requires authentication; guest calendars where enabled default to ALL.
+- Evidence: production rejected anonymous programs and page_content reads with 42501 (verified workspace account required). A signed-in pending account saw successful empty results.
+- Boundary: do not alter production verification, RLS, or account data. Never treat a failed query as an empty list. Keep the static introduction public. The owner selected a login prompt and Vercel rollout over changing database policy.
+- Verify: populated and empty lists, guest and member details, stale sessions, restricted workspace login action, retry on genuine errors, and the existing password-change checks.

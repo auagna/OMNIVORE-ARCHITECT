@@ -9,6 +9,7 @@ import {
   PROFILE_AVATAR_CONTENT_TYPE,
 } from "../features/members/profile-avatar-image";
 import { normalizeProfileInput } from "../features/members/profile-input";
+import { SupabaseAuthSessionRepository } from "./supabase-auth";
 import {
   getMyParticipationCalendarEntries,
   normalizePersonalReview,
@@ -657,6 +658,9 @@ function normalizeFailureMessage(error: SupabaseFailure): string {
 
 function throwRepositoryFailure(operation: string, error: SupabaseFailure): never {
   const message = normalizeFailureMessage(error);
+  if (error.code === "42501" && error.message.trim().toLowerCase() === "verified workspace account required") {
+    throw new RepositoryError("UNAUTHORIZED", "이메일 확인을 마친 계정으로 로그인해 주세요.");
+  }
   if (message.includes("UNAUTHORIZED") || error.code === "PGRST301") {
     throw new RepositoryError("UNAUTHORIZED", "로그인이 필요합니다.");
   }
@@ -715,6 +719,8 @@ function throwRepositoryFailure(operation: string, error: SupabaseFailure): neve
   );
 }
 
+type ProgramReadScope = "public" | "participating" | "member";
+
 /**
  * Browser-side Supabase adapter. All authorization comes from auth.uid(), RLS,
  * and transaction RPCs. Legacy viewer/actor IDs are compatibility parameters
@@ -748,7 +754,7 @@ export class SupabaseOARepository implements OARepository {
     filter: ProgramFilter = {},
     now: ISODateTime = new Date().toISOString(),
   ): Promise<ProgramSnapshot[]> {
-    const model = await this.loadVisibleModel();
+    const model = await this.loadVisibleModel("public");
     return this.withAggregateCounts(selectPrograms(
       model.programs,
       model.users,
@@ -764,7 +770,7 @@ export class SupabaseOARepository implements OARepository {
     viewerId: string | null = null,
   ): Promise<Program | null> {
     void viewerId;
-    const programs = await this.loadPrograms([programId]);
+    const programs = await this.loadPrograms(await this.detailReadScope(), [programId]);
     return programs[0] ?? null;
   }
 
@@ -774,7 +780,7 @@ export class SupabaseOARepository implements OARepository {
     viewerId: string | null = null,
   ): Promise<ProgramSnapshot | null> {
     void viewerId;
-    const model = await this.loadVisibleModel([programId]);
+    const model = await this.loadVisibleModel(await this.detailReadScope(), [programId]);
     const program = model.programs[0];
     return program
       ? this.withAggregateCounts([
@@ -792,7 +798,7 @@ export class SupabaseOARepository implements OARepository {
   async getHomeData(
     now: ISODateTime = new Date().toISOString(),
   ): Promise<HomeData> {
-    const model = await this.loadVisibleModel();
+    const model = await this.loadVisibleModel("public");
     const selected = selectHomeData(
       model.programs,
       model.users,
@@ -817,7 +823,7 @@ export class SupabaseOARepository implements OARepository {
     void now;
     const actorId = await this.currentUserId();
     const [model, approvals] = await Promise.all([
-      this.loadVisibleModel(),
+      this.loadVisibleModel("member"),
       this.loadApprovals(),
     ]);
     const actions: HomeAction[] = [];
@@ -904,7 +910,7 @@ export class SupabaseOARepository implements OARepository {
   ): Promise<ProgramSnapshot[]> {
     void viewerId;
     const actorId = scope === "MINE" ? await this.currentUserId() : null;
-    const model = await this.loadVisibleModel();
+    const model = await this.loadVisibleModel(actorId ? "participating" : "public");
     return this.withAggregateCounts(selectCalendarPrograms(
       model.programs,
       model.users,
@@ -1047,7 +1053,7 @@ export class SupabaseOARepository implements OARepository {
   ): Promise<ProgramSnapshot[]> {
     void userId;
     const actorId = await this.currentUserId();
-    const model = await this.loadVisibleModel();
+    const model = await this.loadVisibleModel("member");
     return this.withAggregateCounts(selectHostedPrograms(
       model.programs,
       model.users,
@@ -1314,7 +1320,7 @@ export class SupabaseOARepository implements OARepository {
   ): Promise<ProgramSnapshot[]> {
     void userId;
     const actorId = await this.currentUserId();
-    const model = await this.loadVisibleModel();
+    const model = await this.loadVisibleModel("member");
     return this.withAggregateCounts(selectMyUpcoming(
       model.programs,
       model.users,
@@ -1768,7 +1774,7 @@ export class SupabaseOARepository implements OARepository {
     if (programIds.length === 0) return [];
 
     const [model, reviewResponse] = await Promise.all([
-      this.loadVisibleModel(programIds),
+      this.loadVisibleModel("participating", programIds),
       this.client.from("personal_program_reviews")
         .select("program_id, user_id, body, updated_at")
         .eq("user_id", userId)
@@ -1906,7 +1912,15 @@ export class SupabaseOARepository implements OARepository {
     return actorId;
   }
 
-  private async loadPrograms(programIds?: readonly string[]): Promise<Program[]> {
+  private async detailReadScope(): Promise<ProgramReadScope> {
+    const actorId = await new SupabaseAuthSessionRepository(this.client).getCurrentUserId();
+    return actorId ? "member" : "public";
+  }
+
+  private async loadPrograms(
+    scope: ProgramReadScope,
+    programIds?: readonly string[],
+  ): Promise<Program[]> {
     let query = this.client.from("programs").select("*");
     if (programIds) {
       if (programIds.length === 0) return [];
@@ -1922,10 +1936,9 @@ export class SupabaseOARepository implements OARepository {
         this.client.from("gathering_details").select("*").in("program_id", ids),
         this.client.from("talk_details").select("*").in("program_id", ids),
         this.client.from("reading_details").select("*").in("program_id", ids),
-        this.client
-          .from("gathering_payment_instructions")
-          .select("*")
-          .in("program_id", ids),
+        scope === "member"
+          ? this.client.from("gathering_payment_instructions").select("*").in("program_id", ids)
+          : { data: [], error: null },
       ]);
     if (gatheringResponse.error) {
       throwRepositoryFailure("loadGatheringDetails", gatheringResponse.error);
@@ -1959,9 +1972,10 @@ export class SupabaseOARepository implements OARepository {
   }
 
   private async loadVisibleModel(
+    scope: ProgramReadScope,
     programIds?: readonly string[],
   ): Promise<VisibleModel> {
-    const programs = await this.loadPrograms(programIds);
+    const programs = await this.loadPrograms(scope, programIds);
     const ids = programs.map((program) => program.id);
     if (ids.length === 0) {
       return {
@@ -1983,7 +1997,9 @@ export class SupabaseOARepository implements OARepository {
         const row = response.data[0];
         return row ? mapSafeMemberRow(row) : null;
       })),
-      this.client.from("participations").select("*").in("program_id", ids),
+      scope === "public"
+        ? { data: [], error: null }
+        : this.client.from("participations").select("*").in("program_id", ids),
       this.loadRecords(ids),
       Promise.all(ids.map(async (programId) => {
         const response = await this.client.rpc("get_program_participant_counts", {
@@ -2028,7 +2044,7 @@ export class SupabaseOARepository implements OARepository {
    */
   private async loadAdminVisibleModel(): Promise<VisibleModel> {
     await this.assertAdmin();
-    const programs = await this.loadPrograms();
+    const programs = await this.loadPrograms("member");
     const ids = programs.map((program) => program.id);
     if (ids.length === 0) {
       return {
@@ -2153,7 +2169,7 @@ export class SupabaseOARepository implements OARepository {
     if (rows.length === 0) return [];
     const programIds = rows.map((row) => row.program_id);
     const [model, revisionResponse] = await Promise.all([
-      this.loadVisibleModel(programIds),
+      this.loadVisibleModel("member", programIds),
       this.client
         .from("program_revisions")
         .select("*")

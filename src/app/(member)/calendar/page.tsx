@@ -20,7 +20,7 @@ export default function CalendarPage() {
   const searchParams = useSearchParams();
   const { currentUserId, sessionLoading } = useAppState();
   const month = normalizedMonth(searchParams.get("month"));
-  const scope: CalendarScope = searchParams.get("scope")?.toLowerCase() === "mine" ? "MINE" : "ALL";
+  const scope: CalendarScope = currentUserId && searchParams.get("scope")?.toLowerCase() === "mine" ? "MINE" : "ALL";
   const today = toInputDate(new Date().toISOString());
   const selectedDate = normalizeCalendarDate(month, searchParams.get("date"), today);
   const query = (repository: OARepository) => {

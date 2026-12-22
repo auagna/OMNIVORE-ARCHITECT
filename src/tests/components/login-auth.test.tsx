@@ -92,6 +92,25 @@ describe("LoginPage", () => {
     expect(signInWithPassword).toHaveBeenCalledWith({ email: "new@oa.test", password: "short" });
   });
 
+  it("resumes the selected calendar after a hosted login", async () => {
+    const user = userEvent.setup();
+    useAppState.mockReturnValue({
+      mode: "supabase",
+      listAuthSeasons: vi.fn().mockResolvedValue([]),
+      signInWithPassword: vi.fn().mockResolvedValue(undefined),
+    });
+    window.history.replaceState(null, "", "/login?next=%2Fcalendar%3Fscope%3Dmine");
+    try {
+      render(<LoginPage />);
+      await user.type(screen.getByLabelText("이메일"), "member@oa.test");
+      await user.type(screen.getByLabelText("비밀번호"), "example");
+      await user.click(screen.getByRole("button", { name: "LOGIN →" }));
+      expect(push).toHaveBeenCalledWith("/calendar?scope=mine");
+    } finally {
+      window.history.replaceState(null, "", "/");
+    }
+  });
+
   it("submits all selected seasons and keeps email-confirmation guidance on screen", async () => {
     const user = userEvent.setup();
     const signUp = vi.fn().mockResolvedValue({

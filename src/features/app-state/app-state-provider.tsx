@@ -58,13 +58,15 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     let alive = true;
+    let sessionEventReceived = false;
     const unsubscribe = authRepository.subscribe((userId) => {
       if (!alive) return;
+      sessionEventReceived = true;
       setCurrentUserId(userId);
       setSessionLoading(false);
     });
-    void authRepository.getCurrentUserId().then((userId) => {
-      if (!alive) return;
+    void authRepository.getCurrentUserId().catch(() => null).then((userId) => {
+      if (!alive || sessionEventReceived) return;
       setCurrentUserId(userId);
       setSessionLoading(false);
     });

@@ -723,8 +723,7 @@ function throwRepositoryFailure(operation: string, error: SupabaseFailure): neve
 export class SupabaseOARepository implements OARepository {
   private readonly listeners = new Set<Listener>();
   private readonly talkSubscriptions = new Map<string, TalkSubscription>();
-  private revision = 0;
-  private readonly serverSnapshot = EMPTY_SNAPSHOT;
+  private snapshot = EMPTY_SNAPSHOT;
   private profileImageCache: {
     userId: string;
     url: string;
@@ -741,11 +740,9 @@ export class SupabaseOARepository implements OARepository {
     };
   };
 
-  getSnapshot = (): Readonly<RepositorySnapshot> => ({
-    revision: this.revision,
-  });
+  getSnapshot = (): Readonly<RepositorySnapshot> => this.snapshot;
 
-  getServerSnapshot = (): Readonly<RepositorySnapshot> => this.serverSnapshot;
+  getServerSnapshot = (): Readonly<RepositorySnapshot> => EMPTY_SNAPSHOT;
 
   async listPrograms(
     filter: ProgramFilter = {},
@@ -2263,7 +2260,7 @@ export class SupabaseOARepository implements OARepository {
   }
 
   private invalidate(): void {
-    this.revision += 1;
+    this.snapshot = { revision: this.snapshot.revision + 1 };
     for (const listener of this.listeners) listener();
   }
 

@@ -66,6 +66,29 @@ async function finishRealtimeSetup(): Promise<void> {
 }
 
 describe("Supabase Program TALK Realtime lifecycle", () => {
+  it("keeps the React store snapshot stable until a repository change", async () => {
+    const realtime = createRealtimeClient();
+    const repository = new SupabaseOARepository(realtime.client);
+    const initial = repository.getSnapshot();
+    expect(repository.getSnapshot()).toBe(initial);
+    expect(repository.getServerSnapshot()).toBe(initial);
+
+    const stop = repository.watchProgramMessages("program-g028");
+    await finishRealtimeSetup();
+    const listener = vi.fn(() => repository.getSnapshot());
+    const unsubscribe = repository.subscribe(listener);
+    realtime.emit(0, "postgres_changes", "INSERT", { new: { id: "message-new" } });
+
+    const changed = repository.getSnapshot();
+    expect(changed).not.toBe(initial);
+    expect(changed.revision).toBe(initial.revision + 1);
+    expect(repository.getSnapshot()).toBe(changed);
+    expect(repository.getServerSnapshot()).toBe(initial);
+    expect(listener).toHaveReturnedWith(changed);
+    unsubscribe();
+    stop();
+  });
+
   it("authenticates a private channel and routes message and reaction changes", async () => {
     const realtime = createRealtimeClient();
     const repository = new SupabaseOARepository(realtime.client);

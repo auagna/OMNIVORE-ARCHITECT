@@ -11,6 +11,36 @@ Use this file for multi-stage work that cannot be completed and verified in one 
 - `Verified` — acceptance evidence is recorded.
 - `Superseded` — replaced by a linked decision or plan.
 
+## MY account access and password recovery — Verified locally
+
+Scope and coverage: focused review of MY header, shared sign-out and LOGIN recovery. Next 16, React 19, Tailwind 4, existing OA tokens and project AGENTS.md. No changes to roles, RLS or regular MY password verification.
+
+| Domain | Evidence | Findings |
+| --- | --- | --- |
+| Accessibility | Keyboard cancellation, focus return and a 44 × 44 px MENU target | Clear |
+| Layout | MY and MENU top coordinates matched at 320, 390 and 1280 px | 1 resolved |
+| Writing | Neutral email response, expired-link guidance, retry on failure | 1 resolved |
+| Typography | Existing display and label scales retained | Clear |
+| Colors | Existing ink on paper, no new colors | Clear |
+| UI | Shared confirmation, pending and retry behavior | 1 resolved |
+
+### Findings
+
+| # | Severity | Domain | Location | Before | After | Why |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | Medium | UI | src/features/members/components/my-profile-editor.tsx:166 | Sign-out only in other views | Direct profile action with confirmation | Keep session control available even when the profile query fails |
+| 2 | Medium | Writing | src/components/layout/sign-out-button.tsx:28 | No visible failure guidance | Inline alert, retry | Avoid suggesting the session ended on failure |
+| 3 | Low | Layout | src/components/layout/oa-header.tsx:71 | MENU aligned at the title baseline | Top-aligned | Preserve the title hierarchy without reducing the hit area |
+
+| Considered | Rejected because |
+| --- | --- |
+| Sign out everywhere | A routine sign-out should not interrupt other devices |
+| Reuse a signed-in session for email reset | A regular session must not substitute for a verified recovery code |
+
+Verification: 326 tests in 64 files passed; lint, typecheck and production build passed. Browser: mock sign-out, Escape, back and reload checked. Installed Supabase SDK with mocked transport: request, exchange, invalid verifier, password update and throttling checked. No live email, hosted sessions or production changes.
+
+Verdict: Approve for local use. Before release, allow the exact site origin + `/reset-password` in Supabase Auth redirects and verify actual email delivery, same-browser link opening and sign-in with a designated test account.
+
 ## Active plan template
 
 ### Title

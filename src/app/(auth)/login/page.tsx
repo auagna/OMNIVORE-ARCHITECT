@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useAppState } from "@/features/app-state/app-state-provider";
@@ -206,7 +207,14 @@ function ProductionAuth() {
           {errors.email ? <p className={errorClass} id="email-error">오류 · {errors.email}</p> : null}
         </div>
         <div>
-          <label className="mb-2 block text-sm font-bold" htmlFor="auth-password">비밀번호</label>
+          <div className={view === "LOGIN" ? "-mt-3 flex min-h-11 items-center justify-between gap-3" : "mb-2"}>
+            <label className="block text-sm font-bold" htmlFor="auth-password">비밀번호</label>
+            {view === "LOGIN" && !pending ? (
+              <Link href="/reset-password" className="flex min-h-11 items-center text-sm underline underline-offset-4">
+                비밀번호 찾기
+              </Link>
+            ) : null}
+          </div>
           {view === "SIGN_UP" ? (
             <p id="password-help" className="mb-3 mt-0 break-keep text-sm leading-relaxed text-[var(--oa-secondary)]">
               {PASSWORD_HELP}

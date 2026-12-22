@@ -14,10 +14,12 @@ export class BrowserMockAuthRepository implements MockAuthSessionRepository {
   private readonly listeners = new Set<(userId: string | null) => void>();
 
   constructor(
-    private readonly storageKey = MOCK_AUTH_STORAGE_KEY,
+    private readonly storageKey: string = MOCK_AUTH_STORAGE_KEY,
     private readonly defaultUserId: string = MOCK_CURRENT_USER_ID,
   ) {
-    this.currentUserId = this.read() ?? defaultUserId;
+    // A missing key starts the demo; an empty key means the user signed out.
+    const saved = this.read();
+    this.currentUserId = saved === "" ? null : saved ?? defaultUserId;
   }
 
   async getCurrentUserId(): Promise<string | null> {
@@ -41,13 +43,7 @@ export class BrowserMockAuthRepository implements MockAuthSessionRepository {
 
   async signOut(): Promise<void> {
     this.currentUserId = null;
-    if (typeof window !== "undefined") {
-      try {
-        window.localStorage.removeItem(this.storageKey);
-      } catch {
-        // Keep the in-memory session when browser storage is unavailable.
-      }
-    }
+    this.persist();
     this.emit();
   }
 
@@ -67,9 +63,9 @@ export class BrowserMockAuthRepository implements MockAuthSessionRepository {
   }
 
   private persist(): void {
-    if (typeof window === "undefined" || this.currentUserId === null) return;
+    if (typeof window === "undefined") return;
     try {
-      window.localStorage.setItem(this.storageKey, this.currentUserId);
+      window.localStorage.setItem(this.storageKey, this.currentUserId ?? "");
     } catch {
       // The in-memory session remains usable when browser storage is unavailable.
     }

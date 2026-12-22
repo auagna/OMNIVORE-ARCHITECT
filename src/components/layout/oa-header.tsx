@@ -1,9 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useRef } from "react";
 import { OAMiniLogo } from "@/components/oa-mini-logo";
+import { SignOutButton } from "./sign-out-button";
 import { useAppState, useRepositoryQuery } from "@/features/app-state/app-state-provider";
 import { ProfileAvatar } from "@/features/members/profile-avatar";
 import type { OARepository } from "@/lib/repositories";
@@ -60,23 +61,15 @@ function HeaderProfileAvatar({ userId }: { userId: string }) {
 }
 
 export function OASiteMenu({ showAdmin = false, signedIn }: { showAdmin?: boolean; signedIn: boolean }) {
-  const router = useRouter();
-  const { signOut } = useAppState();
   const menuRef = useRef<HTMLDetailsElement>(null);
 
   function closeMenu() {
     if (menuRef.current) menuRef.current.open = false;
   }
 
-  async function logout() {
-    closeMenu();
-    await signOut();
-    router.push("/login");
-  }
-
   return (
-        <details className="relative" ref={menuRef}>
-          <summary className="oa-pressable flex min-h-11 min-w-11 list-none items-center justify-end text-[length:var(--oa-type-label)] font-bold tracking-[var(--oa-tracking-label)] [&::-webkit-details-marker]:hidden" aria-label="Open site menu">
+        <details className="relative self-start" ref={menuRef}>
+          <summary className="oa-pressable flex min-h-11 min-w-11 list-none items-start justify-end pt-[clamp(2px,0.65vw,6px)] text-[length:var(--oa-type-label)] font-bold leading-none tracking-[var(--oa-tracking-label)] [&::-webkit-details-marker]:hidden" aria-label="Open site menu">
             MENU
           </summary>
           <nav
@@ -95,9 +88,9 @@ export function OASiteMenu({ showAdmin = false, signedIn }: { showAdmin?: boolea
               </Link>
             ) : null}
             {signedIn ? (
-              <button className="oa-pressable flex min-h-13 items-center justify-between border-0 bg-transparent px-4 text-left text-[length:var(--oa-type-label)] font-bold tracking-[var(--oa-tracking-label)] text-[var(--oa-ink)] hover:bg-[var(--oa-surface)]" type="button" onClick={() => void logout()}>
+              <SignOutButton className="oa-pressable flex min-h-13 items-center justify-between border-0 bg-transparent px-4 text-left text-[length:var(--oa-type-label)] font-bold tracking-[var(--oa-tracking-label)] text-[var(--oa-ink)] hover:bg-[var(--oa-surface)]">
                 LOGOUT <span aria-hidden="true">→</span>
-              </button>
+              </SignOutButton>
             ) : (
               <Link className="flex min-h-13 items-center justify-between px-4 text-[length:var(--oa-type-label)] font-bold tracking-[var(--oa-tracking-label)] no-underline hover:bg-[var(--oa-surface)]" href="/login">
                 LOGIN <span aria-hidden="true">→</span>

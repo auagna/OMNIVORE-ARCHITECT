@@ -103,7 +103,7 @@
 }
 
 .oa-admin-session a,
-.oa-admin-session button {
+.oa-admin-session > button {
   display: flex;
   align-items: center;
   min-height: 44px;

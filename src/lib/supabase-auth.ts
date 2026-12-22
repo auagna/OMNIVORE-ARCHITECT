@@ -178,19 +178,28 @@ export class SupabaseAuthSessionRepository implements PasswordAuthSessionReposit
   }
 
   subscribe(listener: (userId: string | null) => void): () => void {
-    const { data } = this.client.auth.onAuthStateChange(() => {
+    let generation = 0;
+    const { data } = this.client.auth.onAuthStateChange((event) => {
+      const version = ++generation;
+      if (event === "SIGNED_OUT") {
+        listener(null);
+        return;
+      }
       // Avoid awaiting another Auth call inside the SDK callback lock.
-      queueMicrotask(() => {
-        void this.getCurrentUserId()
-          .then(listener)
-          .catch(() => listener(null));
+      queueMicrotask(async () => {
+        if (version !== generation) return;
+        const id = await this.getCurrentUserId().catch(() => null);
+        if (version === generation) listener(id);
       });
     });
-    return () => data.subscription.unsubscribe();
+    return () => {
+      generation++;
+      data.subscription.unsubscribe();
+    };
   }
 
   async signOut(): Promise<void> {
-    const { error } = await this.client.auth.signOut();
+    const { error } = await this.client.auth.signOut({ scope: "local" });
     if (error) throw error;
   }
 }

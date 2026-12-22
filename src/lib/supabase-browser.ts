@@ -12,5 +12,9 @@ export function createSupabaseBrowserClient(
   environment: RuntimeEnvironment = readRuntimeEnvironment(),
 ): SupabaseClient<Database> {
   const config = resolveSupabasePublicConfig(environment);
-  return createBrowserClient<Database>(config.url, config.key);
+  // Only the isolated recovery client may exchange a password-reset code.
+  const recovery = typeof window !== "undefined" && window.location.pathname === "/reset-password";
+  return createBrowserClient<Database>(config.url, config.key, recovery
+    ? { auth: { detectSessionInUrl: false } }
+    : undefined);
 }

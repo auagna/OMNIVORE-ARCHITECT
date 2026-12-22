@@ -1,9 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { useCallback } from "react";
 import { OAMiniLogo } from "@/components/oa-mini-logo";
+import { SignOutButton } from "@/components/layout/sign-out-button";
 import { useAppState, useRepositoryQuery } from "@/features/app-state/app-state-provider";
 import type { OARepository } from "@/lib/repositories";
 
@@ -81,14 +82,7 @@ function adminHref(view: AdminView): string {
 }
 
 export function AdminShell({ children, activeView }: { children: React.ReactNode; activeView: AdminView }) {
-  const router = useRouter();
   const searchParams = useSearchParams();
-  const { signOut } = useAppState();
-
-  async function logout() {
-    await signOut();
-    router.push("/login");
-  }
 
   return (
     <AdminAccessGate>
@@ -109,12 +103,13 @@ export function AdminShell({ children, activeView }: { children: React.ReactNode
           </nav>
           <div className="oa-admin-session">
             <Link href="/">VIEW SITE →</Link>
-            <button type="button" onClick={() => void logout()}>LOGOUT</button>
+            <SignOutButton>LOGOUT</SignOutButton>
           </div>
         </aside>
 
         <header className="oa-admin-mobile-head">
           <Link href="/admin"><OAMiniLogo className="oa-admin-mark" /> OA / ADMIN</Link>
+          <SignOutButton className="oa-pressable min-h-11 text-xs font-bold">LOGOUT</SignOutButton>
           <Link href="/">SITE →</Link>
         </header>
         <div className="oa-admin-mobile-nav-wrap">

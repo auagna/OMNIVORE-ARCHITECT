@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useId, useRef, useState, type FormEvent } from "react";
 import { LockedState } from "@/components/feedback";
+import { SignOutButton } from "@/components/layout/sign-out-button";
 import { useAppState, useRepositoryQuery } from "@/features/app-state/app-state-provider";
 import { ChangePassword } from "@/features/members/components/change-password";
 import { ProfileImageUpload } from "@/features/members/components/profile-image-upload";
@@ -159,7 +160,14 @@ export function MyProfileEditor() {
   return (
     <main className="oa-page oa-page--narrow oa-page--my-profile">
       <header className="oa-page-head oa-page-head--compact">
-        <h1 className="oa-page-title oa-page-title--system">프로필</h1>
+        <div className="oa-page-head__row">
+          <h1 className="oa-page-title oa-page-title--system">프로필</h1>
+          {!sessionLoading && currentUserId ? (
+            <SignOutButton className="oa-pressable min-h-11 min-w-11 shrink-0 self-start text-sm font-semibold underline underline-offset-4">
+              로그아웃
+            </SignOutButton>
+          ) : null}
+        </div>
         <MyViewNavigation view="profile" />
       </header>
       {sessionLoading ? (
